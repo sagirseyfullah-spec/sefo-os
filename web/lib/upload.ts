@@ -13,7 +13,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Sayfa kapanıp aynı dosya yeniden seçilirse de kaldığı yerden devam eder.
  */
 export async function uploadFile(
-  file: File, kind: "sarki", onProgress: (pct: number, note?: string) => void, signal?: AbortSignal,
+  file: File, kind: "sarki" | "video", onProgress: (pct: number, note?: string) => void, signal?: AbortSignal,
 ): Promise<UploadDone> {
   let id: string | null = null;
   let received = 0;

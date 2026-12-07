@@ -1,0 +1,101 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { api, fmtDate, fmtDur } from "@/lib/api";
+
+type Detail = {
+  id: number; dosya_adi: string; durum: string; sure: number | null; genislik: number | null; yukseklik: number | null;
+  fps: number | null; yon: string | null; ses_var: boolean | null; boyut: number; sehir: string | null; mekan: string | null;
+  tarih_konser: string | null; sarki_id: number | null; sarki_kaynak: string | null; not: string | null; yukleyen: string | null;
+  onizleme: boolean; codec: string | null; tarih: string | null;
+  is: { durum: string; ilerleme: number; mesaj: string | null; hata: string | null } | null;
+};
+type Song = { id: number; baslik: string };
+
+export default function MediaDetail() {
+  const { id } = useParams<{ id: string }>();
+  const [d, setD] = useState<Detail | null>(null);
+  const [songs, setSongs] = useState<Song[]>([]);
+  const [form, setForm] = useState({ sehir: "", mekan: "", tarih_konser: "", sarki_id: "", not: "" });
+  const [dirty, setDirty] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  const load = useCallback(async (reset: boolean) => {
+    try {
+      const x = await api<Detail>(`/medya/${id}`);
+      setD(x);
+      if (reset) {
+        setForm({ sehir: x.sehir ?? "", mekan: x.mekan ?? "", tarih_konser: x.tarih_konser ?? "", sarki_id: x.sarki_id ? String(x.sarki_id) : "", not: x.not ?? "" });
+        setDirty(false);
+      }
+    } catch (e) { setErr((e as Error).message); }
+  }, [id]);
+
+  useEffect(() => { load(true); api<Song[]>("/sarkilar").then(setSongs).catch(() => {}); }, [load]);
+  useEffect(() => {
+    if (!d?.is || !["queued", "running"].includes(d.is.durum)) return;
+    const t = setInterval(() => load(false), 2500);
+    return () => clearInterval(t);
+  }, [d?.is, load]);
+
+  const set = (k: keyof typeof form, v: string) => { setForm({ ...form, [k]: v }); setDirty(true); };
+  const save = async () => {
+    try {
+      await api(`/medya/${id}`, { method: "PUT", json: { sehir: form.sehir, mekan: form.mekan, tarih_konser: form.tarih_konser || null,
+        sarki_id: form.sarki_id ? Number(form.sarki_id) : null, not: form.not } });
+      setMsg("Kaydedildi"); await load(true);
+    } catch (e) { setMsg((e as Error).message); }
+    setTimeout(() => setMsg(""), 3000);
+  };
+
+  if (err) return <div className="card err">{err}</div>;
+  if (!d) return <p className="muted">Yükleniyor…</p>;
+  const busy = d.is && ["queued", "running"].includes(d.is.durum);
+
+  return (
+    <>
+      <Link href="/medya-arsivi" className="muted small">← Medya Arşivi</Link>
+      <h1 style={{ marginTop: 8, wordBreak: "break-word" }}>{d.dosya_adi}</h1>
+      <p className="sub">
+        {fmtDur(d.sure)} · {d.genislik}×{d.yukseklik} · {d.yon} · {d.fps ? `${Math.round(d.fps)} fps` : ""} · {d.ses_var ? "sesli" : "sessiz"} ·
+        {" "}{(d.boyut / 1e6).toFixed(0)} MB{d.yukleyen ? ` · ${d.yukleyen}` : ""} · {fmtDate(d.tarih)}
+      </p>
+      {msg && <div className="card small">{msg}</div>}
+
+      {busy && (
+        <div className="card"><strong>Hazırlanıyor</strong><div className="muted small">{d.is?.mesaj ?? "Sırada"}</div>
+          <div className="bar"><div style={{ width: `${d.is?.ilerleme ?? 0}%` }} /></div></div>
+      )}
+      {d.durum === "hata" && (
+        <div className="card"><strong style={{ color: "var(--err)" }}>Hazırlama başarısız</strong>{d.is?.hata && <div className="err">{d.is.hata}</div>}
+          <button className="btn" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Tekrar dene</button></div>
+      )}
+
+      {d.onizleme && (
+        <div className="card" style={{ display: "flex", justifyContent: "center", padding: 12 }}>
+          <video src={`/api/medya/${id}/onizleme`} controls playsInline preload="metadata" poster={`/api/medya/${id}/kucuk-resim`}
+            style={{ maxHeight: "70vh", maxWidth: "100%", borderRadius: 10, background: "#000" }} />
+        </div>
+      )}
+      <p className="muted small">Önizleme hafif kopyadır; videolar üretilirken orijinal kalite kullanılır.</p>
+
+      <div className="card">
+        <h2>Konser bilgisi</h2>
+        <div className="field"><label>Şarkı</label>
+          <select className="input" value={form.sarki_id} onChange={(e) => set("sarki_id", e.target.value)}>
+            <option value="">— Seçilmedi —</option>
+            {songs.map((s) => <option key={s.id} value={s.id}>{s.baslik}</option>)}
+          </select></div>
+        <div className="field"><label>Şehir</label><input className="input" value={form.sehir} onChange={(e) => set("sehir", e.target.value)} /></div>
+        <div className="field"><label>Mekân</label><input className="input" value={form.mekan} onChange={(e) => set("mekan", e.target.value)} /></div>
+        <div className="field"><label>Konser tarihi</label><input className="input" type="date" value={form.tarih_konser} onChange={(e) => set("tarih_konser", e.target.value)} /></div>
+        <div className="field"><label>Not</label><input className="input" value={form.not} placeholder="ör. pirotekni, seyirci söylüyor" onChange={(e) => set("not", e.target.value)} /></div>
+        <button className="btn primary" style={{ marginTop: 12 }} disabled={!dirty} onClick={save}>Kaydet</button>
+        <p className="muted small" style={{ marginBottom: 0 }}>Şarkı tanıma ve an analizi bir sonraki adımda otomatik yapılacak; şimdilik elle seçebilirsiniz.</p>
+      </div>
+    </>
+  );
+}

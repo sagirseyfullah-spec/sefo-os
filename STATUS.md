@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 (Google Drive) servis hesabı anahtarını bekliyor. Sıradaki: Adım 5 söz senkronu.
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sıradaki: sunucu kurulumu ve Adım 5 söz senkronu.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -14,6 +14,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-07 | Konser videolarından küçültülmüş kareler analiz için Claude (Anthropic API) ile işlenebilir. Ses/şarkılar dışarı gönderilmez. | Kullanıcı |
 | 2026-12-07 | Yayınlanmamış şarkı yok (özellik yine de sistemde olacak). | Kullanıcı |
 | 2026-12-07 | Faz 3'te yayın düğmesi için PIN kararı o aşamada verilecek. | Açık |
+| 2026-12-07 | **Google Drive bağlantısı Faz 1'den çıkarıldı** (Google Cloud kurulumu kullanıcı için zor). Konser videoları uygulamaya doğrudan yüklenecek. Drive, Faz 1 sonrası adım adım birlikte kurulacak. | Kullanıcı |
 | 2026-12-07 | İş kuyruğu Redis yerine doğrudan PostgreSQL üzerinde (daha az parça, aynı kalıcılık; yeniden başlatmada iş kaybı yok). | Teknik |
 
 ## Değişmez kurallar
@@ -32,7 +33,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - [x] 0. Hazırlık (GitHub deposu)
 - [x] 1. İskelet (Docker, veritabanı, kuyruk, gizli bağlantı, ana ekran)
 - [x] 2. Ayarlar ve bütçe
-- [ ] 3. Google Drive (salt okunur) — anahtar bekleniyor; konser klasörü kullanıcıdan alındı (Drive ekranından girilecek)
+- [x] 3. Medya arşivi — doğrudan video yükleme (Drive yerine; Drive sonraya ertelendi)
 - [x] 4. Müzik kütüphanesi
 - [ ] 5. Sözler ve senkron — resmi söz girişi tamam; kelime senkronu sırada
 - [ ] 6. Konser analizi
@@ -55,6 +56,12 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Elle düzeltmeler (ad, BPM, ton, bölümler) yeniden analizde korunuyor; yapay zekâ tahmini ayrıca saklanıyor.
 - Yayınlanmamış işaretli şarkıya dış servis izni verilemiyor.
 - Telefon görünümünde uçtan uca: Türkçe adlı WAV yükleme (bilerek kesilen bağlantıyla), analiz, bölüm düzeltme, söz kaydı, sayfa yenileme sonrası kalıcılık, ses oynatma.
+
+## Doğrulananlar — Medya Arşivi (2026-12-07)
+- 27 otomatik test geçti. Video yükleme (parça parça), çift kayıt tespiti, video olmayan dosyanın reddi.
+- Telefonun yatay kaydedip "döndür" bilgisi eklediği videolar doğru şekilde dikey algılanıyor; hafif kopya dikey 540×960.
+- Orijinal video yükleme ve işleme sonrası birebir aynı, salt-okunur.
+- Telefon görünümünde: Türkçe adlı iki videonun yüklenmesi, küçük resimler, önizleme oynatma, şehir/şarkı girme, şarkıya göre filtreleme.
 
 ## Bilinen eksikler / sonra yapılacak
 - Bölüm/nakarat tahmini yalnızca yapay şarkıyla sınandı. Gerçek şarkılarda doğruluk ilk 5 şarkıyla ölçülüp ayarlanacak.

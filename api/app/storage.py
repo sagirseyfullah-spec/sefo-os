@@ -2,7 +2,10 @@
 
   {DATA_DIR}/yuklemeler/{id}.part     — süren yüklemeler (geçici)
   {DATA_DIR}/masterlar/{sha[:2]}/{sha}/… — yüklenen orijinaller, içerik parmak izine göre (salt okunur)
+  {DATA_DIR}/orijinaller/{sha[:2]}/{sha}/… — yüklenen orijinal videolar (salt okunur)
   {DATA_DIR}/calisma/sarkilar/{id}.m4a — işlemlerde kullanılan sıkıştırılmış kopya
+  {DATA_DIR}/calisma/proxy/{id}.mp4    — videoların hafif kopyası (analiz ve önizleme)
+  {DATA_DIR}/calisma/kucuk/{id}.jpg    — küçük resim
 
 Orijinaller yazıldıktan sonra salt-okunur yapılır ve hiçbir kod yolu onları silmez ya da değiştirmez.
 """
@@ -31,6 +34,23 @@ def master_dir(sha256: str) -> Path:
     return root() / "masterlar" / sha256[:2] / sha256
 
 
+def originals_dir(sha256: str) -> Path:
+    """Yüklenen orijinal videolar (içerik parmak izine göre, salt okunur)."""
+    return root() / "orijinaller" / sha256[:2] / sha256
+
+
+def proxy_video(media_id: int) -> Path:
+    p = root() / "calisma" / "proxy"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / f"{media_id}.mp4"
+
+
+def thumb(media_id: int) -> Path:
+    p = root() / "calisma" / "kucuk"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / f"{media_id}.jpg"
+
+
 def working_song(song_id: int) -> Path:
     p = root() / "calisma" / "sarkilar"
     p.mkdir(parents=True, exist_ok=True)
@@ -51,11 +71,11 @@ def sha256_file(path: Path, chunk: int = 4 * 1024 * 1024) -> str:
     return h.hexdigest()
 
 
-def store_original(tmp: Path, sha256: str, filename: str) -> Path:
+def store_original(tmp: Path, sha256: str, filename: str, base: Path | None = None) -> Path:
     """Geçici dosyayı orijinaller klasörüne taşır ve salt-okunur yapar.
     Klasör içerik parmak izine göre seçildiği için aynı yerde ancak birebir aynı içerik olabilir;
     o durumda var olan dosya korunur, yenisi atılır. Hiçbir durumda üzerine yazılmaz."""
-    dest_dir = master_dir(sha256)
+    dest_dir = base if base is not None else master_dir(sha256)
     dest_dir.mkdir(parents=True, exist_ok=True)
     for existing in dest_dir.iterdir():
         if sha256_file(existing) == sha256:

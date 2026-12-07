@@ -56,6 +56,13 @@ settings:
       azami_dosya_gb: {value: 4, label: "Tek dosya için en büyük boyut (GB)"}
       parca_mb: {value: 8, label: "Yüklemede parça boyutu (MB) — bağlantı koparsa kaldığı parçadan devam eder"}
 
+  medya:
+    label: "Medya arşivi"
+    values:
+      proxy_yukseklik: {value: 960, label: "Hafif kopya (proxy) yüksekliği (piksel, dikey video için)"}
+      proxy_kalite_crf: {value: 28, label: "Hafif kopya kalitesi (yüksek sayı = daha küçük dosya)"}
+      kucuk_resim_saniye: {value: 3, label: "Küçük resim videonun kaçıncı saniyesinden alınsın"}
+
   muzik:
     label: "Müzik kütüphanesi"
     values:

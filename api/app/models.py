@@ -168,3 +168,39 @@ class Lyrics(Base):
     language: Mapped[str] = mapped_column(String(10), default="tr")
     updated_by: Mapped[str | None] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class MediaFile(Base):
+    """Konser videosu ve diğer görsel kaynaklar. Orijinal asla değiştirilmez; analiz hafif kopya (proxy) üzerinde yapılır."""
+
+    __tablename__ = "media_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(20), default="yukleme")     # yukleme | drive (sonra)
+    source_ref: Mapped[str | None] = mapped_column(String(200))             # Drive dosya kimliği vb.
+    original_filename: Mapped[str] = mapped_column(String(255))
+    original_path: Mapped[str | None] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    size: Mapped[int] = mapped_column(BigInteger)
+    duration: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    fps: Mapped[float | None] = mapped_column(Numeric(7, 3))
+    video_codec: Mapped[str | None] = mapped_column(String(40))
+    has_audio: Mapped[bool | None] = mapped_column(Boolean)
+    orientation: Mapped[str | None] = mapped_column(String(10))             # dikey | yatay | kare
+    proxy_path: Mapped[str | None] = mapped_column(Text)
+    thumb_path: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="hazirlaniyor")  # hazirlaniyor | hazir | hata
+    # Konser bilgisi (elle girilir; sonraki adımlarda otomatik önerilecek)
+    city: Mapped[str | None] = mapped_column(String(120))
+    venue: Mapped[str | None] = mapped_column(String(200))
+    concert_date: Mapped[str | None] = mapped_column(String(10))            # YYYY-AA-GG
+    song_id: Mapped[int | None] = mapped_column(ForeignKey("songs.id", ondelete="SET NULL"), index=True)
+    song_source: Mapped[str | None] = mapped_column(String(10))             # yz | elle
+    song_confidence: Mapped[float | None] = mapped_column(Numeric(4, 3))
+    notes: Mapped[str | None] = mapped_column(Text)
+    probe: Mapped[dict | None] = mapped_column(Json)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

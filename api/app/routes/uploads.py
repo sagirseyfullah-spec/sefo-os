@@ -21,13 +21,14 @@ from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
-from ..models import Song, Upload
+from ..media import VIDEO_EXTS, probe
+from ..models import MediaFile, Song, Upload
 from ..music import title_from_filename, wav_info
 from ..jobs.handlers import PermanentError
 
 router = APIRouter(prefix="/api/yuklemeler", dependencies=[Depends(require_access)])
 
-ALLOWED = {"sarki": {".wav"}}
+ALLOWED = {"sarki": {".wav"}, "video": VIDEO_EXTS}
 MAX_CHUNK = 64 * 1024 * 1024
 
 
@@ -104,6 +105,8 @@ def finish(uid: str, request: Request, s: Session = Depends(get_session)) -> dic
     part = storage.upload_part(uid)
     if u.kind == "sarki":
         return _finish_song(s, u, part, request)
+    if u.kind == "video":
+        return _finish_video(s, u, part, request)
     raise HTTPException(422, "Bilinmeyen tür")
 
 
@@ -134,3 +137,29 @@ def _finish_song(s: Session, u: Upload, part: Path, request: Request) -> dict:
     queue.enqueue(s, "sarki_hazirla", {"sarki_id": song.id}, created_by=u.created_by)
     audit(s, request, "sarki_yuklendi", {"sarki_id": song.id, "dosya": u.filename})
     return _out(u) | {"tekrar": False, "baslik": song.title}
+
+
+def _finish_video(s: Session, u: Upload, part: Path, request: Request) -> dict:
+    try:
+        info = probe(part)
+    except PermanentError as e:
+        u.status = "iptal"
+        part.unlink(missing_ok=True)
+        raise HTTPException(422, str(e)) from e
+    digest = storage.sha256_file(part)
+    existing = s.scalar(select(MediaFile).where(MediaFile.sha256 == digest))
+    if existing is not None:
+        u.status, u.target_id = "tamam", existing.id
+        part.unlink(missing_ok=True)
+        return _out(u) | {"tekrar": True, "mesaj": f"Bu video zaten arşivde: {existing.original_filename}"}
+    m = MediaFile(source="yukleme", original_filename=u.filename, sha256=digest, size=u.size,
+                  duration=info["duration"], width=info["width"], height=info["height"], fps=info["fps"],
+                  video_codec=info["video_codec"], has_audio=info["has_audio"], orientation=info["orientation"],
+                  probe=info, created_by=u.created_by)
+    s.add(m)
+    s.flush()
+    m.original_path = str(storage.store_original(part, digest, u.filename, base=storage.originals_dir(digest)))
+    u.status, u.target_id = "tamam", m.id
+    queue.enqueue(s, "video_hazirla", {"medya_id": m.id}, created_by=u.created_by)
+    audit(s, request, "video_yuklendi", {"medya_id": m.id, "dosya": u.filename})
+    return _out(u) | {"tekrar": False, "baslik": u.filename}
