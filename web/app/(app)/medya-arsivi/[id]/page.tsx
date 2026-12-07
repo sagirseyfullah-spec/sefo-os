@@ -70,7 +70,7 @@ export default function MediaDetail() {
           <div className="bar"><div style={{ width: `${d.is?.ilerleme ?? 0}%` }} /></div></div>
       )}
       {d.durum === "hata" && (
-        <div className="card"><strong style={{ color: "var(--err)" }}>Hazırlama başarısız</strong>{d.is?.hata && <div className="err">{d.is.hata}</div>}
+        <div className="card"><strong style={{ color: "var(--err)" }}>Hazırlama başarısız</strong>{d.is?.hata && <div className="err">{d.is.hata.split("\n")[0]}</div>}
           <button className="btn" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Tekrar dene</button></div>
       )}
 

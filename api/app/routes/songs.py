@@ -12,16 +12,18 @@ from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
-from ..models import Job, Lyrics, Song, SongSection
+from ..lyrics.align import manual_lines, parse_lines
+from ..lyrics.sync_job import text_sha
+from ..models import Job, Lyrics, LyricsSync, Song, SongSection
 
 router = APIRouter(prefix="/api/sarkilar", dependencies=[Depends(require_access)])
 
 SECTION_KINDS = {"giris", "kita", "nakarat", "kopru", "cikis", "bolum"}
 
 
-def _latest_job(s: Session, song_id: int) -> Job | None:
+def _latest_job(s: Session, song_id: int, job_type: str = "sarki_hazirla") -> Job | None:
     return s.scalar(
-        select(Job).where(Job.type == "sarki_hazirla", Job.payload["sarki_id"].as_integer() == song_id)
+        select(Job).where(Job.type == job_type, Job.payload["sarki_id"].as_integer() == song_id)
         .order_by(Job.id.desc()).limit(1)
     )
 
@@ -184,3 +186,89 @@ def audio(sid: int, s: Session = Depends(get_session)):
     if not song.working_path or not Path(song.working_path).exists():
         raise HTTPException(404, "Çalışma kopyası henüz hazır değil")
     return FileResponse(song.working_path, media_type="audio/mp4")
+
+
+# ---- Söz senkronu ----
+
+def _job_dict(job: Job | None) -> dict | None:
+    if job is None:
+        return None
+    return {"id": job.id, "durum": job.status, "ilerleme": float(job.progress or 0), "mesaj": job.message,
+            "hata": job.error, "sonuc": job.result}
+
+
+@router.get("/{sid}/senkron")
+def get_sync(sid: int, s: Session = Depends(get_session)) -> dict:
+    _get(s, sid)
+    lyr = s.get(Lyrics, sid)
+    text = lyr.text if lyr else ""
+    row = s.get(LyricsSync, sid)
+    sha = text_sha(text)
+    return {
+        "satir_sayisi": len(parse_lines(text)),
+        "satirlar": row.lines if row else [],
+        "kaynak": row.source if row else None,
+        "guncel": bool(row and row.text_sha256 == sha),
+        "yz_var": bool(row and row.ai_lines and row.ai_text_sha256 == sha),
+        "eslesme_orani": row.match_ratio if row else None,
+        "model": row.model if row else None,
+        "guncelleyen": row.updated_by if row else None,
+        "is": _job_dict(_latest_job(s, sid, "soz_senkron")),
+    }
+
+
+@router.post("/{sid}/senkron/otomatik")
+def start_sync(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    song = _get(s, sid)
+    lyr = s.get(Lyrics, sid)
+    if not lyr or not parse_lines(lyr.text):
+        raise HTTPException(400, "Önce resmi sözleri girip kaydedin")
+    if not song.working_path or not Path(song.working_path).exists():
+        raise HTTPException(409, "Şarkının analizi bitmeden senkron yapılamaz")
+    job = _latest_job(s, sid, "soz_senkron")
+    if job and job.status in queue.ACTIVE:
+        raise HTTPException(409, "Bu şarkı için zaten bir senkron sürüyor")
+    j = queue.enqueue(s, "soz_senkron", {"sarki_id": sid}, created_by=actor(request))
+    audit(s, request, "soz_senkron_baslatildi", {"sarki_id": sid})
+    return {"is_id": j.id}
+
+
+class SyncLine(BaseModel):
+    baslangic: float = Field(ge=0)
+    bitis: float | None = Field(default=None, ge=0)
+
+
+@router.put("/{sid}/senkron")
+def save_sync(sid: int, body: list[SyncLine], request: Request, s: Session = Depends(get_session)) -> dict:
+    song = _get(s, sid)
+    lyr = s.get(Lyrics, sid)
+    text = lyr.text if lyr else ""
+    duration = float(song.duration or 0)
+    if not parse_lines(text):
+        raise HTTPException(400, "Önce resmi sözleri girip kaydedin")
+    row = s.get(LyricsSync, sid)
+    previous = row.lines if row and row.text_sha256 == text_sha(text) else None
+    try:
+        lines = manual_lines(text, [x.baslangic for x in body], [x.bitis for x in body], duration, previous)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    if row is None:
+        row = LyricsSync(song_id=sid, text_sha256=text_sha(text), lines=lines, source="elle")
+        s.add(row)
+    else:
+        row.lines, row.source, row.text_sha256 = lines, "elle", text_sha(text)
+    row.updated_by = actor(request)
+    audit(s, request, "soz_senkron_elle", {"sarki_id": sid, "satir": len(lines)})
+    return {"ok": True}
+
+
+@router.post("/{sid}/senkron/yz-ye-don")
+def reset_sync(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    _get(s, sid)
+    row = s.get(LyricsSync, sid)
+    lyr = s.get(Lyrics, sid)
+    if not row or not row.ai_lines or not lyr or row.ai_text_sha256 != text_sha(lyr.text):
+        raise HTTPException(409, "Bu sözler için otomatik senkron sonucu yok")
+    row.lines, row.source, row.text_sha256, row.updated_by = row.ai_lines, "yz", row.ai_text_sha256, actor(request)
+    audit(s, request, "soz_senkron_yz_ye_don", {"sarki_id": sid})
+    return {"ok": True}

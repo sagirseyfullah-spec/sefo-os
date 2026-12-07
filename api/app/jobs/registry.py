@@ -2,3 +2,4 @@
 
 from . import handlers  # noqa: F401
 from .. import media, music  # noqa: F401
+from ..lyrics import sync_job  # noqa: F401

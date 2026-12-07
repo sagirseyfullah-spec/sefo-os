@@ -8,3 +8,4 @@ librosa==1.0.1
 soundfile==0.14.0
 numpy==2.5.5
 scipy==1.18.1
+faster-whisper==1.2.1

@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Sıradaki: Adım 5 söz senkronu.
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Sıradaki: sunucu kurulumu (onayla) ve gerçek şarkıyla deneme.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -63,9 +63,16 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Orijinal video yükleme ve işleme sonrası birebir aynı, salt-okunur.
 - Telefon görünümünde: Türkçe adlı iki videonun yüklenmesi, küçük resimler, önizleme oynatma, şehir/şarkı girme, şarkıya göre filtreleme.
 
+## Doğrulananlar — Söz senkronu (2026-12-07)
+- 34 otomatik test geçti. Eşleştirme: yazım hataları, atlanan/uydurulan kelimeler, tekrar eden nakaratlar, ara müzik boşlukları; 630 kelimelik şarkıda 0,3 sn.
+- Telefonda dokunarak senkron: 1,5 / 4,0 / 6,5 sn dokunuşları aynen kaydedildi; ±0,1 sn düzeltme yenileyince korunuyor; canlı önizleme doğru satırı gösteriyor.
+- Yeni otomatik sonuç elle düzeltmeyi ezmiyor ("Otomatiğe dön" ile geçilir). Sözler değişince senkron "eski" uyarısı veriyor.
+- Model indirilemezse iş 3 denemeden sonra açık bir hata mesajıyla duruyor, şarkı bozulmuyor.
+
 ## Bilinen eksikler / sonra yapılacak
 - Bölüm/nakarat tahmini yalnızca yapay şarkıyla sınandı. Gerçek şarkılarda doğruluk ilk 5 şarkıyla ölçülüp ayarlanacak.
-- "Akılda kalan söz" önerisi, kelime senkronu (Adım 5) tamamlanınca eklenecek.
+- Otomatik söz senkronu (faster-whisper, sunucuda yerel, ücretsiz) bu geliştirme ortamında model indirilemediği için GERÇEK modelle denenmedi; eşleştirme mantığı testlerle sınandı. İlk gerçek şarkıyla sunucuda doğruluğu ölçülecek. Gürültülü miksajlarda vokal ayırma (Demucs) gerekebilir.
+- "Akılda kalan söz" önerisi, gerçek senkron doğrulandıktan sonra eklenecek.
 - Şarkının içerik geçmişi / kullanılan ses aralıkları, video üretimi (Adım 7) ile eklenecek.
 - Docker imajları bu geliştirme ortamında (ağ kısıtı) derlenemedi; `docker compose config` geçerli. İlk gerçek sunucu kurulumunda derlenip test edilecek.
 - Veritabanı şema değişiklikleri için geçiş (migration) aracı, medya tabloları eklenirken kurulacak.

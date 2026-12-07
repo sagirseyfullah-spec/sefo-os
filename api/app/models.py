@@ -6,7 +6,7 @@ Medya, şarkı, söz, an, video ve onay tabloları ilgili adımlarda eklenecek.
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -159,13 +159,35 @@ class SongSection(Base):
 
 
 class Lyrics(Base):
-    """Resmi sözler (şarkı başına bir kez girilir). Kelime zamanlamaları Adım 5'te eklenecek."""
+    """Resmi sözler (şarkı başına bir kez girilir). Zamanlamalar LyricsSync tablosunda."""
 
     __tablename__ = "lyrics"
 
     song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True)
     text: Mapped[str] = mapped_column(Text, default="")
     language: Mapped[str] = mapped_column(String(10), default="tr")
+    updated_by: Mapped[str | None] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class LyricsSync(Base):
+    """Sözlerin şarkıdaki zamanlaması (satır ve kelime düzeyinde).
+
+    lines: etkin zamanlama (videolarda kullanılan). ai_lines: son otomatik sonuç.
+    Elle düzeltme yapıldıysa (source="elle") yeni otomatik sonuç etkin zamanlamanın üzerine yazılmaz.
+    text_sha256: zamanlamanın hangi söz metni için yapıldığı; sözler değişirse senkron "eski" sayılır.
+    """
+
+    __tablename__ = "lyrics_sync"
+
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True)
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    lines: Mapped[list] = mapped_column(Json, default=list)
+    source: Mapped[str] = mapped_column(String(10))  # yz | elle
+    ai_lines: Mapped[list | None] = mapped_column(Json)
+    ai_text_sha256: Mapped[str | None] = mapped_column(String(64))
+    match_ratio: Mapped[float | None] = mapped_column(Float)
+    model: Mapped[str | None] = mapped_column(String(60))
     updated_by: Mapped[str | None] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

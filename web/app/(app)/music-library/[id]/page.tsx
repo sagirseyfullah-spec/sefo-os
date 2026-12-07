@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, fmtDur } from "@/lib/api";
+import LyricsSync from "@/components/LyricsSync";
 
 type Section = { tur: string; baslangic: number; bitis: number; enerji?: number | null; kaynak?: string };
 type Detail = {
@@ -108,7 +109,7 @@ export default function SongPage() {
         </div>
       )}
       {d.durum === "hata" && d.is?.hata && (
-        <div className="card"><strong style={{ color: "var(--err)" }}>Analiz başarısız</strong><div className="err">{d.is.hata}</div>
+        <div className="card"><strong style={{ color: "var(--err)" }}>Analiz başarısız</strong><div className="err">{d.is.hata.split("\n")[0]}</div>
           <button className="btn" style={{ marginTop: 8 }} onClick={() => run(() => api(`/sarkilar/${id}/yeniden-analiz`, { method: "POST" }), "Yeniden analiz kuyruğa alındı")}>Tekrar dene</button></div>
       )}
 
@@ -190,9 +191,11 @@ export default function SongPage() {
         </div>
       )}
 
+      {d.ses_var && <LyricsSync songId={id} lyrics={d.sozler} lyricsDirty={dirty.lyrics} audio={audio} pos={pos} duration={d.sure ?? 0} />}
+
       <div className="card">
         <h2>Resmi sözler</h2>
-        <p className="muted small">Bir kez girilir. Her satır ekranda ayrı bir satır olur. Kelime kelime senkron bir sonraki adımda eklenecek.</p>
+        <p className="muted small">Bir kez girilir. Her satır ekranda ayrı bir satır olur. [Nakarat] gibi köşeli parantezli satırlar yalnızca not olarak kalır, ekrana basılmaz. Tekrar eden nakaratları her seferinde yazın.</p>
         <textarea className="input" rows={12} value={lyrics} onChange={(e) => { setLyrics(e.target.value); setDirty({ ...dirty, lyrics: true }); }}
           placeholder="Sözleri buraya yapıştırın…" style={{ resize: "vertical", fontFamily: "inherit" }} />
         <button className="btn primary" style={{ marginTop: 8 }} disabled={!dirty.lyrics}

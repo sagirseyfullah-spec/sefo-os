@@ -71,6 +71,16 @@ settings:
       kisa_video_en_kisa_saniye: {value: 12, label: "Önerilen kısa video sesi en az (saniye)"}
       kisa_video_en_uzun_saniye: {value: 30, label: "Önerilen kısa video sesi en fazla (saniye)"}
 
+  soz_senkron:
+    label: "Söz senkronu"
+    values:
+      model: {value: "small", label: "Konuşma tanıma modeli (tiny, base, small, medium, large-v3 — büyüdükçe daha doğru ama daha yavaş)"}
+      dil: {value: "tr", label: "Şarkı dili (tr, en …)"}
+      benzerlik_esigi: {value: 0.6, label: "Kelime eşleşme hassasiyeti (0-1; yüksek = daha katı)"}
+      sozleri_ipucu_olarak_ver: {value: true, label: "Resmi sözleri tanımaya ipucu olarak ver"}
+      sessizlik_filtresi: {value: true, label: "Sessiz/enstrümantal kısımları atla"}
+      islemci_cekirdek: {value: 0, label: "Kullanılacak işlemci çekirdeği (0 = otomatik)"}
+
 # Stil ön ayarları: söz görünümü ve kurgu tarzı. Ayarlar ekranından çoğaltılıp düzenlenebilir.
 presets:
   - name: "Sade"
