@@ -16,6 +16,11 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-07 | Faz 3'te yayın düğmesi için PIN kararı o aşamada verilecek. | Açık |
 | 2026-12-07 | **Google Drive bağlantısı Faz 1'den çıkarıldı** (Google Cloud kurulumu kullanıcı için zor). Konser videoları uygulamaya doğrudan yüklenecek. Drive, Faz 1 sonrası adım adım birlikte kurulacak. | Kullanıcı |
 | 2026-12-07 | İş kuyruğu Redis yerine doğrudan PostgreSQL üzerinde (daha az parça, aynı kalıcılık; yeniden başlatmada iş kaybı yok). | Teknik |
+| 2026-12-08 | Sunucu: Hetzner CPX42 (8 çekirdek, 16 GB, 320 GB, Helsinki), ~$70/ay. Kurulum betiğiyle açıldı, çalışıyor. | Kullanıcı |
+| 2026-12-08 | **Yapay zekâ ile sanatçının yeniden üretilmesi (Artist Studio) ve sıfırdan video üretimi İSTENMİYOR.** Faz 2 yeniden tanımlanacak: şarkılar mevcut görsel/videoların üzerine konacak. Başkalarının videolarının kullanımı telif açısından kullanıcıyla netleştirilecek. | Kullanıcı (kapsam onayı bekliyor) |
+| 2026-12-08 | Konser kesitleri 30–60 sn olacak; onaydan sonra Instagram'a otomatik **deneme reels** (trial reels) olarak atılacak. Resmi API trial_params ile destekliyor (doğrulandı). | Kullanıcı |
+| 2026-12-08 | Konser videoları yükleme yerine Drive'dan okunacak (salt-okunur). Drive bağlantısı adım adım birlikte kurulacak. | Kullanıcı |
+| 2026-12-08 | Viral video tespiti (Viral Radar) kullanıcıyla birlikte yapılacak. | Kullanıcı |
 
 ## Değişmez kurallar
 - Stil/kurgu/yazı tipi/geçiş vb. tüm ayarlar Ayarlar ekranından değişir, koda gömülmez.
