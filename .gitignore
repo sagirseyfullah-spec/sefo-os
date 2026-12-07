@@ -1,0 +1,22 @@
+# Gizli bilgiler - asla depoya girmez
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*service-account*.json
+
+# Medya ve geçici dosyalar
+data/
+cache/
+*.wav
+*.mp4
+*.mov
+
+# Araçlar
+node_modules/
+.next/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
