@@ -31,12 +31,16 @@ class Context:
 Handler = Callable[[Context], dict | None]
 HANDLERS: dict[str, Handler] = {}
 LABELS: dict[str, str] = {}
+# İş tüm denemelerden sonra kesin olarak başarısız olunca çağrılır (ör. şarkının durumunu "hata" yapmak).
+ON_FINAL_FAILURE: dict[str, Callable[[dict], None]] = {}
 
 
-def handler(name: str, label: str):
+def handler(name: str, label: str, on_final_failure: Callable[[dict], None] | None = None):
     def deco(fn: Handler) -> Handler:
         HANDLERS[name] = fn
         LABELS[name] = label
+        if on_final_failure:
+            ON_FINAL_FAILURE[name] = on_final_failure
         return fn
     return deco
 

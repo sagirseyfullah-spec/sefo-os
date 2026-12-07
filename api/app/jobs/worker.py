@@ -11,7 +11,8 @@ from ..db import session_scope
 from ..models import Job
 from .. import settings_store
 from . import queue
-from .handlers import HANDLERS, Cancelled, Context, PermanentError
+from . import registry  # noqa: F401 — iş türlerini kaydeder
+from .handlers import HANDLERS, ON_FINAL_FAILURE, Cancelled, Context, PermanentError
 
 log = logging.getLogger("sefo.worker")
 _stop = threading.Event()
@@ -57,13 +58,28 @@ def run_one() -> bool:
         with session_scope() as s:
             queue.mark_failed(s, s.get(Job, job_id), str(e), retryable=False)
         log.warning("İş %s kalıcı hata: %s", job_id, e)
+        _final_failure_hook(job_id, type_, payload)
     except Exception as e:  # noqa: BLE001
         with session_scope() as s:
             queue.mark_failed(s, s.get(Job, job_id), f"{e}\n\n{traceback.format_exc()}")
         log.exception("İş %s hata verdi", job_id)
+        _final_failure_hook(job_id, type_, payload)
     finally:
         done.set()
     return True
+
+
+def _final_failure_hook(job_id: int, type_: str, payload: dict) -> None:
+    hook = ON_FINAL_FAILURE.get(type_)
+    if hook is None:
+        return
+    with session_scope() as s:
+        if s.get(Job, job_id).status != "failed":
+            return  # tekrar denenecek
+    try:
+        hook(payload)
+    except Exception:  # noqa: BLE001
+        log.exception("Başarısızlık sonrası işlem hata verdi")
 
 
 def main() -> None:

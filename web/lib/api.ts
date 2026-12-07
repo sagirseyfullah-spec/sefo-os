@@ -34,3 +34,8 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 
 export const fmtUsd = (n: number) => `$${n.toFixed(2)}`;
 export const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString("tr-TR") : "—");
+export const fmtDur = (s: number | null) => {
+  if (s == null) return "—";
+  const t = Math.round(s);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};

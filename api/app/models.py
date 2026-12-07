@@ -6,7 +6,7 @@ Medya, şarkı, söz, an, video ve onay tabloları ilgili adımlarda eklenecek.
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -100,3 +100,71 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(120))
     detail: Mapped[dict] = mapped_column(Json, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class Upload(Base):
+    """Parça parça, kesintiye dayanıklı yükleme. Bağlantı koparsa 'received' baytından devam edilir."""
+
+    __tablename__ = "uploads"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(20))          # sarki | video | referans
+    size: Mapped[int] = mapped_column(BigInteger)
+    received: Mapped[int] = mapped_column(BigInteger, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="yukleniyor")  # yukleniyor | tamam | iptal
+    target_id: Mapped[int | None] = mapped_column(Integer)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Song(Base):
+    __tablename__ = "songs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), index=True)
+    original_filename: Mapped[str] = mapped_column(String(255))
+    master_path: Mapped[str] = mapped_column(Text)
+    master_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    master_size: Mapped[int] = mapped_column(BigInteger)
+    working_path: Mapped[str | None] = mapped_column(Text)
+    sample_rate: Mapped[int | None] = mapped_column(Integer)
+    channels: Mapped[int | None] = mapped_column(Integer)
+    duration: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    bpm: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    musical_key: Mapped[str | None] = mapped_column(String(40))
+    analysis: Mapped[dict | None] = mapped_column(Json)       # enerji eğrisi, öneriler, uyarılar, ham tahminler
+    # durum: hazirlaniyor | hazir | hata
+    status: Mapped[str] = mapped_column(String(20), default="hazirlaniyor")
+    # Elle düzeltilen alanlar yeniden analizde ezilmez (ör. ["bpm", "musical_key", "bolumler"])
+    corrected: Mapped[list] = mapped_column(Json, default=list)
+    is_unreleased: Mapped[bool] = mapped_column(Boolean, default=False)
+    external_ai_allowed: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class SongSection(Base):
+    __tablename__ = "song_sections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))          # giris | kita | nakarat | kopru | cikis | bolum
+    start: Mapped[float] = mapped_column(Numeric(10, 3))
+    end: Mapped[float] = mapped_column(Numeric(10, 3))
+    energy: Mapped[float | None] = mapped_column(Numeric(5, 3))
+    source: Mapped[str] = mapped_column(String(10), default="yz")   # yz | elle
+
+
+class Lyrics(Base):
+    """Resmi sözler (şarkı başına bir kez girilir). Kelime zamanlamaları Adım 5'te eklenecek."""
+
+    __tablename__ = "lyrics"
+
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(String(10), default="tr")
+    updated_by: Mapped[str | None] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

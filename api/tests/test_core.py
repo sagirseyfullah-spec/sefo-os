@@ -1,14 +1,9 @@
 """Gerçek PostgreSQL üzerinde çalışan testler. TEST_DATABASE_URL ile ayrı bir test veritabanı kullanılır."""
 
-import os
 import threading
 from datetime import timedelta
 
 import pytest
-
-os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://sefo:sefo@localhost:5432/sefo_test")
-os.environ["COOKIE_SECURE"] = "false"
-
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 

@@ -4,3 +4,7 @@ SQLAlchemy==2.1.10
 psycopg[binary]==3.3.9
 pydantic-settings==2.16.4
 PyYAML==6.0.4
+librosa==1.0.1
+soundfile==0.14.0
+numpy==2.5.5
+scipy==1.18.1

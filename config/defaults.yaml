@@ -54,6 +54,15 @@ settings:
     label: "Yükleme"
     values:
       azami_dosya_gb: {value: 4, label: "Tek dosya için en büyük boyut (GB)"}
+      parca_mb: {value: 8, label: "Yüklemede parça boyutu (MB) — bağlantı koparsa kaldığı parçadan devam eder"}
+
+  muzik:
+    label: "Müzik kütüphanesi"
+    values:
+      sanatci_adi: {value: "SEFO", label: "Dosya adından çıkarılacak sanatçı adı"}
+      calisma_kopyasi_kbps: {value: 256, label: "Çalışma kopyası ses kalitesi (kbps)"}
+      kisa_video_en_kisa_saniye: {value: 12, label: "Önerilen kısa video sesi en az (saniye)"}
+      kisa_video_en_uzun_saniye: {value: 30, label: "Önerilen kısa video sesi en fazla (saniye)"}
 
 # Stil ön ayarları: söz görünümü ve kurgu tarzı. Ayarlar ekranından çoğaltılıp düzenlenebilir.
 presets:

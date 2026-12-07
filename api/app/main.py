@@ -15,7 +15,9 @@ from . import access, costs, settings_store
 from .config import env
 from .db import get_session
 from .jobs import queue
+from .jobs import registry  # noqa: F401 — iş türlerini kaydeder
 from .jobs.handlers import HANDLERS, LABELS
+from .routes import songs, uploads
 from .models import AppSetting, AuditLog, CostEntry, Job, StylePreset
 from .startup import init_db
 
@@ -250,3 +252,5 @@ def audit(limit: int = 100, s: Session = Depends(get_session)) -> list[dict]:
 
 
 app.include_router(api)
+app.include_router(uploads.router)
+app.include_router(songs.router)

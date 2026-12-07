@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1 (iskelet) ve Adım 2 (ayarlar, bütçe) tamam. Sıradaki: Adım 3 (Google Drive).
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 (Google Drive) servis hesabı anahtarını bekliyor. Sıradaki: Adım 5 söz senkronu.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -32,9 +32,9 @@ Faz 1 (Çalışan MVP) — Adım 1 (iskelet) ve Adım 2 (ayarlar, bütçe) tamam
 - [x] 0. Hazırlık (GitHub deposu)
 - [x] 1. İskelet (Docker, veritabanı, kuyruk, gizli bağlantı, ana ekran)
 - [x] 2. Ayarlar ve bütçe
-- [ ] 3. Google Drive (salt okunur)
-- [ ] 4. Müzik kütüphanesi
-- [ ] 5. Sözler ve senkron
+- [ ] 3. Google Drive (salt okunur) — anahtar bekleniyor; konser klasörü kullanıcıdan alındı (Drive ekranından girilecek)
+- [x] 4. Müzik kütüphanesi
+- [ ] 5. Sözler ve senkron — resmi söz girişi tamam; kelime senkronu sırada
 - [ ] 6. Konser analizi
 - [ ] 7. Otomatik kurgu
 - [ ] 8. Render ve kalite kontrol
@@ -48,7 +48,18 @@ Faz 1 (Çalışan MVP) — Adım 1 (iskelet) ve Adım 2 (ayarlar, bütçe) tamam
 - Servisler yeniden başlatıldıktan sonra iş kaydı, ayar değişikliği ve giriş bağlantısı korunuyor.
 - Gizli bağlantı olmadan hem sayfalar hem API 404 veriyor.
 
+## Doğrulananlar — Music Library (2026-12-07)
+- 24 otomatik test geçti (`api/tests/`): yapısı bilinen yapay şarkıda tempo (120 BPM) ve ton (La minör) doğru; 3 nakarattan 2'si 1 ölçü, hepsi 2 ölçü içinde bulundu; kıtalar nakarat sanılmadı.
+- Parça parça yükleme: bağlantı kopunca kaldığı yerden devam; aynı dosya ikinci kez saklanmıyor; WAV olmayan dosya reddediliyor.
+- Orijinal WAV: yükleme ve analiz sonrası parmak izi birebir aynı; dosya salt-okunur.
+- Elle düzeltmeler (ad, BPM, ton, bölümler) yeniden analizde korunuyor; yapay zekâ tahmini ayrıca saklanıyor.
+- Yayınlanmamış işaretli şarkıya dış servis izni verilemiyor.
+- Telefon görünümünde uçtan uca: Türkçe adlı WAV yükleme (bilerek kesilen bağlantıyla), analiz, bölüm düzeltme, söz kaydı, sayfa yenileme sonrası kalıcılık, ses oynatma.
+
 ## Bilinen eksikler / sonra yapılacak
+- Bölüm/nakarat tahmini yalnızca yapay şarkıyla sınandı. Gerçek şarkılarda doğruluk ilk 5 şarkıyla ölçülüp ayarlanacak.
+- "Akılda kalan söz" önerisi, kelime senkronu (Adım 5) tamamlanınca eklenecek.
+- Şarkının içerik geçmişi / kullanılan ses aralıkları, video üretimi (Adım 7) ile eklenecek.
 - Docker imajları bu geliştirme ortamında (ağ kısıtı) derlenemedi; `docker compose config` geçerli. İlk gerçek sunucu kurulumunda derlenip test edilecek.
 - Veritabanı şema değişiklikleri için geçiş (migration) aracı, medya tabloları eklenirken kurulacak.
 - Yedekleme ve Cloudflare Tunnel, sunucu kurulumu adımında.
