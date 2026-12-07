@@ -1,5 +1,6 @@
 # SEFO OS — tüm servisler. Başlatma: docker compose up -d --build
 # Gizli değerler .env dosyasından okunur (bkz. .env.example).
+# Dışarıya yalnızca caddy (80/443) açılır; diğer servisler iç ağdadır.
 
 services:
   db:
@@ -46,11 +47,27 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:8000
-    ports:
-      - "127.0.0.1:3000:3000"   # yalnızca sunucunun içinden; dışarıya Cloudflare Tunnel ile açılacak
     depends_on:
+      - api
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
       - api
 
 volumes:
   db_data:
   media_data:
+  caddy_data:
+  caddy_config:

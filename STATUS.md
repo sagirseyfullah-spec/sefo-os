@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sıradaki: sunucu kurulumu ve Adım 5 söz senkronu.
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Sıradaki: Adım 5 söz senkronu.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -27,7 +27,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - [ ] Drive'da test verisi yeri: 5 şarkı (WAV) ve 50 dikey konser klibi
 - [ ] Google Cloud servis hesabı (Drive adımında)
 - [ ] Anthropic API anahtarı + harcama limiti (analiz adımında, onayla)
-- [ ] Hetzner sunucusu + alan adı (yayına alma adımında, onayla)
+- [ ] Hetzner sunucusu (satın almadan önce paket ve fiyat onayı) + GitHub salt-okunur erişim anahtarı. Alan adı gerekmiyor: ücretsiz `sslip.io` adresi ve otomatik HTTPS kullanılıyor.
 
 ## Faz 1 adımları
 - [x] 0. Hazırlık (GitHub deposu)
@@ -69,7 +69,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Şarkının içerik geçmişi / kullanılan ses aralıkları, video üretimi (Adım 7) ile eklenecek.
 - Docker imajları bu geliştirme ortamında (ağ kısıtı) derlenemedi; `docker compose config` geçerli. İlk gerçek sunucu kurulumunda derlenip test edilecek.
 - Veritabanı şema değişiklikleri için geçiş (migration) aracı, medya tabloları eklenirken kurulacak.
-- Yedekleme ve Cloudflare Tunnel, sunucu kurulumu adımında.
+- Sunucu kurulumu: `deploy/sunucu-kurulum.sh` (Hetzner "Cloud config" kutusuna yapıştırılır; Docker, güvenlik duvarı, HTTPS için Caddy, günlük veritabanı yedeği 14 gün). Güncelleme: `deploy/guncelle.sh`. Betikler sözdizimi kontrolünden geçti, gerçek sunucuda henüz denenmedi.
 
 ## Yerel çalıştırma
 1. `.env.example` → `.env` kopyalayıp `POSTGRES_PASSWORD` doldurun (yerelde `COOKIE_SECURE=false`).

@@ -1,0 +1,25 @@
+# HTTPS ve yönlendirme. Sertifika Let's Encrypt'ten otomatik alınır ve yenilenir.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# API ve gizli giriş bağlantısı doğrudan Python API'ye (büyük yükleme parçaları için en kısa yol)
+	handle /api/* {
+		request_body {
+			max_size 70MB
+		}
+		reverse_proxy api:8000
+	}
+	handle /g/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
