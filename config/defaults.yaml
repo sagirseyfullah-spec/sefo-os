@@ -1,0 +1,103 @@
+# SEFO OS varsayılan ayarları.
+# Bu dosya SADECE ilk kurulumda veritabanına yüklenir.
+# Sonrasında tüm değişiklikler uygulamadaki Ayarlar ekranından yapılır.
+# Yeni bir ayar eklenirse, veritabanında olmayan anahtarlar bir sonraki açılışta eklenir;
+# kullanıcının değiştirdiği değerlerin üzerine yazılmaz.
+
+settings:
+  kuyruk:
+    label: "İş kuyruğu"
+    values:
+      azami_deneme: {value: 3, label: "Bir iş en fazla kaç kez denensin"}
+      bekleme_saniye: {value: 30, label: "Tekrar denemeden önce bekleme (saniye, her denemede katlanır)"}
+      kalp_atisi_zaman_asimi_saniye: {value: 120, label: "Yanıt vermeyen iş kaç saniye sonra yeniden kuyruğa alınsın"}
+      isci_bekleme_saniye: {value: 2, label: "Boş kuyrukta yeni iş kontrol aralığı (saniye)"}
+
+  butce:
+    label: "Bütçe"
+    values:
+      gunluk_limit_usd: {value: 5, label: "Günlük harcama limiti ($)"}
+      aylik_limit_usd: {value: 50, label: "Aylık harcama limiti ($)"}
+      limit_dolunca_durdur: {value: true, label: "Limit dolunca ücretli işleri durdur"}
+
+  onbellek:
+    label: "Geçici önbellek"
+    values:
+      azami_gb: {value: 50, label: "Önbellek en fazla kaç GB olsun"}
+      saklama_gun: {value: 3, label: "İndirilen orijinaller kaç gün saklansın"}
+
+  guvenli_alan:
+    label: "Güvenli alanlar (ekranın yüzdesi)"
+    values:
+      ust_yuzde: {value: 12, label: "Üstte boş bırakılacak alan (%)"}
+      alt_yuzde: {value: 22, label: "Altta boş bırakılacak alan (%)"}
+      sag_yuzde: {value: 14, label: "Sağda boş bırakılacak alan (%) — beğen/yorum düğmeleri"}
+      sol_yuzde: {value: 6, label: "Solda boş bırakılacak alan (%)"}
+
+  render:
+    label: "Video çıktısı"
+    values:
+      genislik: {value: 1080, label: "Genişlik (piksel)"}
+      yukseklik: {value: 1920, label: "Yükseklik (piksel)"}
+      fps: {value: 30, label: "Kare hızı"}
+      ses_hedef_lufs: {value: -14, label: "Ses yüksekliği hedefi (LUFS)"}
+      video_kalite_crf: {value: 18, label: "Görüntü kalitesi (düşük sayı = daha kaliteli, 16–23)"}
+
+  yapay_zeka:
+    label: "Yapay zekâ ve gizlilik"
+    values:
+      kare_analizine_izin: {value: true, label: "Konser karelerinin Claude ile analizine izin ver"}
+      model: {value: "claude-opus-5-5", label: "Kullanılacak Claude modeli"}
+      analiz_kare_araligi_saniye: {value: 2, label: "Analiz için kaç saniyede bir kare alınsın"}
+
+  yukleme:
+    label: "Yükleme"
+    values:
+      azami_dosya_gb: {value: 4, label: "Tek dosya için en büyük boyut (GB)"}
+
+# Stil ön ayarları: söz görünümü ve kurgu tarzı. Ayarlar ekranından çoğaltılıp düzenlenebilir.
+presets:
+  - name: "Sade"
+    kind: "soz"
+    params:
+      yazi_tipi: "Inter"
+      boyut_yuzde: 4.2
+      kalinlik: 600
+      renk: "#FFFFFF"
+      vurgu_rengi: "#C0C0C0"
+      golge: 0.6
+      animasyon: "yok"
+      konum: "otomatik"
+      satir_basina_azami_karakter: 28
+  - name: "Karaoke"
+    kind: "soz"
+    params:
+      yazi_tipi: "Inter"
+      boyut_yuzde: 4.6
+      kalinlik: 800
+      renk: "#8A8A8A"
+      vurgu_rengi: "#FFFFFF"
+      golge: 0.7
+      animasyon: "karaoke"
+      konum: "otomatik"
+      satir_basina_azami_karakter: 26
+  - name: "Doğal konser"
+    kind: "kurgu"
+    params:
+      kurgu_hizi: "yavas"
+      ortalama_plan_suresi_saniye: 4.0
+      gecis_turu: "kesme"
+      azami_gecis_sayisi: 0
+      efekt_yogunlugu: 0
+      renk_duzeltme: "hafif"
+      hedef_sure_saniye: 20
+  - name: "Sinematik"
+    kind: "kurgu"
+    params:
+      kurgu_hizi: "orta"
+      ortalama_plan_suresi_saniye: 2.5
+      gecis_turu: "yumusak"
+      azami_gecis_sayisi: 3
+      efekt_yogunlugu: 0.2
+      renk_duzeltme: "sinematik"
+      hedef_sure_saniye: 25

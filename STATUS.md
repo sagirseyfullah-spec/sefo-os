@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — **başladı**. Adım 0: Hazırlık.
+Faz 1 (Çalışan MVP) — Adım 1 (iskelet) ve Adım 2 (ayarlar, bütçe) tamam. Sıradaki: Adım 3 (Google Drive).
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -14,6 +14,7 @@ Faz 1 (Çalışan MVP) — **başladı**. Adım 0: Hazırlık.
 | 2026-12-07 | Konser videolarından küçültülmüş kareler analiz için Claude (Anthropic API) ile işlenebilir. Ses/şarkılar dışarı gönderilmez. | Kullanıcı |
 | 2026-12-07 | Yayınlanmamış şarkı yok (özellik yine de sistemde olacak). | Kullanıcı |
 | 2026-12-07 | Faz 3'te yayın düğmesi için PIN kararı o aşamada verilecek. | Açık |
+| 2026-12-07 | İş kuyruğu Redis yerine doğrudan PostgreSQL üzerinde (daha az parça, aynı kalıcılık; yeniden başlatmada iş kaybı yok). | Teknik |
 
 ## Değişmez kurallar
 - Stil/kurgu/yazı tipi/geçiş vb. tüm ayarlar Ayarlar ekranından değişir, koda gömülmez.
@@ -28,9 +29,9 @@ Faz 1 (Çalışan MVP) — **başladı**. Adım 0: Hazırlık.
 - [ ] Hetzner sunucusu + alan adı (yayına alma adımında, onayla)
 
 ## Faz 1 adımları
-- [ ] 0. Hazırlık
-- [ ] 1. İskelet (Docker, veritabanı, kuyruk, gizli bağlantı, ana ekran)
-- [ ] 2. Ayarlar ve bütçe
+- [x] 0. Hazırlık (GitHub deposu)
+- [x] 1. İskelet (Docker, veritabanı, kuyruk, gizli bağlantı, ana ekran)
+- [x] 2. Ayarlar ve bütçe
 - [ ] 3. Google Drive (salt okunur)
 - [ ] 4. Müzik kütüphanesi
 - [ ] 5. Sözler ve senkron
@@ -40,3 +41,20 @@ Faz 1 (Çalışan MVP) — **başladı**. Adım 0: Hazırlık.
 - [ ] 9. Onay Merkezi
 - [ ] 10. Sağlamlık
 - [ ] 11. Gerçek deneme (20 video) ve kabul testleri
+
+## Doğrulananlar (2026-12-07, geliştirme ortamında)
+- 10 otomatik test gerçek PostgreSQL üzerinde geçti (`api/tests/test_core.py`): gizli bağlantı, bağlantı yenileme, ayarlar, stiller, iş tamamlama, otomatik tekrar deneme, deneme hakkı bitince başarısız + elle tekrar, iptal (sıradaki ve çalışan), çökme sonrası kurtarma, bütçe koruması.
+- Telefon görünümünde (iPhone 13) uçtan uca: gizli bağlantıyla giriş, ayar değiştirme, ilk denemede hata veren sistem testi → otomatik tekrar → tamamlandı. Sayfa hatası yok.
+- Servisler yeniden başlatıldıktan sonra iş kaydı, ayar değişikliği ve giriş bağlantısı korunuyor.
+- Gizli bağlantı olmadan hem sayfalar hem API 404 veriyor.
+
+## Bilinen eksikler / sonra yapılacak
+- Docker imajları bu geliştirme ortamında (ağ kısıtı) derlenemedi; `docker compose config` geçerli. İlk gerçek sunucu kurulumunda derlenip test edilecek.
+- Veritabanı şema değişiklikleri için geçiş (migration) aracı, medya tabloları eklenirken kurulacak.
+- Yedekleme ve Cloudflare Tunnel, sunucu kurulumu adımında.
+
+## Yerel çalıştırma
+1. `.env.example` → `.env` kopyalayıp `POSTGRES_PASSWORD` doldurun (yerelde `COOKIE_SECURE=false`).
+2. `docker compose up -d --build`
+3. İlk açılışta giriş bağlantısı kayıtlarda bir kez görünür: `docker compose logs api | grep "İLK KURULUM"`
+4. Yeni bağlantı: `docker compose exec api python -m app.cli baglanti-yenile`

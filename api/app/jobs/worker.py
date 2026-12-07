@@ -1,0 +1,90 @@
+"""İşçi: kuyruktan iş alır, çalıştırır, sonucu kaydeder. `python -m app.jobs.worker` ile başlar."""
+
+import logging
+import signal
+import threading
+import time
+import traceback
+
+from ..costs import BudgetExceeded
+from ..db import session_scope
+from ..models import Job
+from .. import settings_store
+from . import queue
+from .handlers import HANDLERS, Cancelled, Context, PermanentError
+
+log = logging.getLogger("sefo.worker")
+_stop = threading.Event()
+
+
+def _heartbeat_loop(job_id: int, done: threading.Event) -> None:
+    """İş uzun bir adımda (ör. render) takılı kalsa bile kalp atışı sürer."""
+    while not done.wait(20):
+        try:
+            with session_scope() as s:
+                queue.heartbeat(s, job_id)
+        except Exception:  # noqa: BLE001
+            log.exception("Kalp atışı gönderilemedi")
+
+
+def run_one() -> bool:
+    """Bir iş çalıştırır. İş yoksa False döner."""
+    with session_scope() as s:
+        queue.recover_stale(s)
+    with session_scope() as s:
+        job = queue.claim_next(s)
+        if job is None:
+            return False
+        job_id, type_, payload = job.id, job.type, dict(job.payload or {})
+
+    log.info("İş %s (%s) başladı", job_id, type_)
+    done = threading.Event()
+    hb = threading.Thread(target=_heartbeat_loop, args=(job_id, done), daemon=True)
+    hb.start()
+    try:
+        fn = HANDLERS.get(type_)
+        if fn is None:
+            raise PermanentError(f"Bilinmeyen iş türü: {type_}")
+        result = fn(Context(job_id=job_id, payload=payload))
+        with session_scope() as s:
+            queue.mark_succeeded(s, s.get(Job, job_id), result)
+        log.info("İş %s tamamlandı", job_id)
+    except Cancelled:
+        with session_scope() as s:
+            queue.mark_cancelled(s, s.get(Job, job_id))
+        log.info("İş %s iptal edildi", job_id)
+    except (PermanentError, BudgetExceeded) as e:
+        with session_scope() as s:
+            queue.mark_failed(s, s.get(Job, job_id), str(e), retryable=False)
+        log.warning("İş %s kalıcı hata: %s", job_id, e)
+    except Exception as e:  # noqa: BLE001
+        with session_scope() as s:
+            queue.mark_failed(s, s.get(Job, job_id), f"{e}\n\n{traceback.format_exc()}")
+        log.exception("İş %s hata verdi", job_id)
+    finally:
+        done.set()
+    return True
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from ..startup import init_db
+    init_db()
+    signal.signal(signal.SIGTERM, lambda *_: _stop.set())
+    signal.signal(signal.SIGINT, lambda *_: _stop.set())
+    log.info("İşçi başladı")
+    while not _stop.is_set():
+        try:
+            worked = run_one()
+        except Exception:  # noqa: BLE001 — veritabanı geçici olarak kapalıysa işçi çökmesin
+            log.exception("İşçi döngüsünde hata")
+            worked = False
+        if not worked:
+            with session_scope() as s:
+                idle = float(settings_store.get(s, "kuyruk.isci_bekleme_saniye", 2))
+            _stop.wait(idle)
+    log.info("İşçi durdu")
+
+
+if __name__ == "__main__":
+    main()

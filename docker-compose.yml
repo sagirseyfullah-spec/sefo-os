@@ -1,0 +1,56 @@
+# SEFO OS — tüm servisler. Başlatma: docker compose up -d --build
+# Gizli değerler .env dosyasından okunur (bkz. .env.example).
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sefo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env dosyasında tanımlanmalı}
+      POSTGRES_DB: ${POSTGRES_DB:-sefo}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sefo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sefo}
+      DATA_DIR: /data
+    volumes:
+      - media_data:/data
+    depends_on:
+      db: { condition: service_healthy }
+
+  worker:
+    build: { context: ., dockerfile: api/Dockerfile }
+    restart: unless-stopped
+    command: ["python", "-m", "app.jobs.worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sefo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sefo}
+      DATA_DIR: /data
+    volumes:
+      - media_data:/data
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"   # yalnızca sunucunun içinden; dışarıya Cloudflare Tunnel ile açılacak
+    depends_on:
+      - api
+
+volumes:
+  db_data:
+  media_data:
