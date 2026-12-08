@@ -5,11 +5,13 @@ set -euo pipefail
 cd /opt/sefo-os
 echo "Hangi anahtar?"
 echo "  1) Claude (Anthropic)"
-echo "  2) Pexels (telifsiz videolar)"
-read -rp "Seçim (1/2): " CH
+echo "  2) Pixabay (telifsiz videolar)"
+echo "  3) Pexels (telifsiz videolar)"
+read -rp "Seçim (1/2/3): " CH
 case "$CH" in
   1) NAME=ANTHROPIC_API_KEY ;;
-  2) NAME=PEXELS_API_KEY ;;
+  2) NAME=PIXABAY_API_KEY ;;
+  3) NAME=PEXELS_API_KEY ;;
   *) echo "Geçersiz seçim"; exit 1 ;;
 esac
 read -rsp "Anahtarı yapıştırın (ekranda görünmez): " VAL
