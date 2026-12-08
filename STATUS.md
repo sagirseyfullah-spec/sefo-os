@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Sıradaki (Yol 1): konser kesitlerini otomatik bulma ve kesme → onay ekranı → Instagram deneme reels.
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Yol 1: kesit bulma + Onay Merkezi tamam. Sıradaki: gerçek videolarla (Drive) deneme, ardından Instagram deneme reels bağlantısı.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -83,7 +83,16 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Drive'a yalnızca okuma istekleri gider (drive.readonly kapsamı).
 - Eski veritabanı yeni sürüme kendiliğinden güncelleniyor (mevcut kayıtlar korunarak).
 
+## Doğrulananlar — Konser kesitleri + Onay Merkezi (Yol 1, 2026-12-08)
+- 43 otomatik test geçti. Yapay konser videosunda (90 sn, 40. sn'de seyirci coşkusu) sistem anı kancalı bir kesitle buldu (kesit 40. sn'de başlıyor).
+- Kesitler 1080×1920, kendi sesi, ses seviyesi -14 LUFS, süre ayarlardaki aralıkta (30–60 sn), birbirine binmiyor.
+- Telefonda: video yükle → kesit 21 sn'de hazır → Onay Merkezi'nde izle, notla onayla, indir; yenilemede karar korunuyor.
+- Yeniden kesit çıkarmada onay/red verilmiş kesitler korunuyor, yenileri onlarla çakışmıyor.
+- Seçim ölçütleri (ses, hareket, ışık, ritim) ücretsiz ve sunucuda; ağırlıklar Ayarlar'da. Gerçek konser videolarıyla ilk partiden sonra kullanıcı kararlarına göre ayarlanacak.
+
 ## Bilinen eksikler / sonra yapılacak
+- Yatay konser videoları dikeye ortadan kırpılıyor; sahnede kişi kenardaysa kadraj dışında kalabilir (gerekirse yüz/kişi takibi eklenecek).
+- Instagram deneme reels otomatik gönderimi ve TikTok taslak gönderimi: hesap bağlantısı kurulunca.
 - Bölüm/nakarat tahmini yalnızca yapay şarkıyla sınandı. Gerçek şarkılarda doğruluk ilk 5 şarkıyla ölçülüp ayarlanacak.
 - Otomatik söz senkronu (faster-whisper, sunucuda yerel, ücretsiz) bu geliştirme ortamında model indirilemediği için GERÇEK modelle denenmedi; eşleştirme mantığı testlerle sınandı. İlk gerçek şarkıyla sunucuda doğruluğu ölçülecek. Gürültülü miksajlarda vokal ayırma (Demucs) gerekebilir.
 - "Akılda kalan söz" önerisi, gerçek senkron doğrulandıktan sonra eklenecek.

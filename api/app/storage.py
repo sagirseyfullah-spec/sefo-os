@@ -6,6 +6,7 @@
   {DATA_DIR}/calisma/sarkilar/{id}.m4a — işlemlerde kullanılan sıkıştırılmış kopya
   {DATA_DIR}/calisma/proxy/{id}.mp4    — videoların hafif kopyası (analiz ve önizleme)
   {DATA_DIR}/calisma/kucuk/{id}.jpg    — küçük resim
+  {DATA_DIR}/ciktilar/kesitler/…      — hazırlanan kısa videolar (Yol 1)
 
 Orijinaller yazıldıktan sonra salt-okunur yapılır ve hiçbir kod yolu onları silmez ya da değiştirmez.
 """
@@ -49,6 +50,18 @@ def thumb(media_id: int) -> Path:
     p = root() / "calisma" / "kucuk"
     p.mkdir(parents=True, exist_ok=True)
     return p / f"{media_id}.jpg"
+
+
+def clip_output(clip_id: int) -> Path:
+    p = root() / "ciktilar" / "kesitler"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / f"kesit_{clip_id}.mp4"
+
+
+def clip_thumb(clip_id: int) -> Path:
+    p = root() / "ciktilar" / "kesitler"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / f"kesit_{clip_id}.jpg"
 
 
 def working_song(song_id: int) -> Path:

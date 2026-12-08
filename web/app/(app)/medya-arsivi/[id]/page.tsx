@@ -74,6 +74,12 @@ export default function MediaDetail() {
           <div className="muted small">Bu video Google Drive'da duruyor{d.drive_yolu ? ` (${d.drive_yolu})` : ""}. Hazırlayınca sunucu videoyu geçici olarak okur, önizleme için hafif kopyasını alır. Drive'daki dosyaya dokunulmaz.</div>
           <button className="btn primary" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Hazırla</button></div>
       )}
+      {d.durum === "hazir" && (
+        <div className="card row" style={{ justifyContent: "space-between" }}>
+          <span className="small">Bu videodan kısa kesitler <a href="/onay-merkezi" style={{ textDecoration: "underline" }}>Onay Merkezi</a>'nde.</span>
+          <button className="btn" onClick={async () => { try { await api(`/medya/${id}/kesit-cikar`, { method: "POST" }); alert("Kesitler yeniden çıkarılıyor; onay/red verdikleriniz korunur."); } catch (e) { alert((e as Error).message); } }}>Kesitleri yeniden çıkar</button>
+        </div>
+      )}
       {d.durum === "kopya" && <div className="card small muted">{d.not ?? "Bu video arşivde zaten var."}</div>}
       {d.durum === "hata" && (
         <div className="card"><strong style={{ color: "var(--err)" }}>Hazırlama başarısız</strong>{d.is?.hata && <div className="err">{d.is.hata.split("\n")[0]}</div>}

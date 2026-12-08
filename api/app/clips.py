@@ -1,0 +1,219 @@
+"""Yol 1 — konser videolarından kısa video kesitleri.
+
+Kesitler videonun KENDİ sesiyle, sözsüz hazırlanır. Seçim tamamen ölçülebilir sinyallere dayanır
+(ücretsiz, sunucuda): ses yüksekliği (seyirci, nakarat), görüntüdeki hareket, ışık/efekt değişimi,
+müzikal vuruş yoğunluğu. Ağırlıklar ve süreler Ayarlar'dan değiştirilebilir.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from sqlalchemy import select
+
+from . import settings_store, storage
+from .config import env
+from .db import session_scope
+from .jobs.handlers import Context, PermanentError, handler
+from .media import _run_ffmpeg
+from .models import Clip, MediaFile
+
+FEATURES = ("ses", "hareket", "isik", "ritim")
+REASON_TEXT = {"ses": "Ses yükseliyor (seyirci / nakarat)", "hareket": "Hareketli sahne",
+               "isik": "Işık / efekt değişimi", "ritim": "Güçlü ritim"}
+
+
+def _robust01(x: np.ndarray) -> np.ndarray:
+    """Videonun kendi içinde göreli ölçek: ortanca ~0.4, belirgin tepeler 1'e yakın."""
+    if x.size == 0:
+        return x
+    med = np.median(x)
+    q1, q3 = np.percentile(x, [25, 75])
+    z = (x - med) / (q3 - q1 + 1e-9)
+    return np.clip((z + 2) / 5, 0, 1)
+
+
+def features(path: Path, duration: float, has_audio: bool) -> dict[str, np.ndarray]:
+    """Saniye başına ölçümler (0–1)."""
+    n = max(1, int(np.ceil(duration)))
+    out: dict[str, np.ndarray] = {}
+
+    if has_audio:
+        sr = 16000
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "pipe:1"],
+                             capture_output=True, check=True).stdout
+        y = np.frombuffer(raw, dtype=np.float32)
+        y = np.pad(y, (0, max(0, n * sr - y.size)))[: n * sr].reshape(n, sr)
+        rms = np.sqrt((y.astype(np.float64) ** 2).mean(axis=1)) + 1e-9
+        out["ses"] = _robust01(20 * np.log10(rms))
+        # Vuruş yoğunluğu: kısa pencerelerdeki enerji artışlarının toplamı
+        frames = y.reshape(n, 50, sr // 50)
+        e = np.sqrt((frames.astype(np.float64) ** 2).mean(axis=2))
+        flux = np.clip(np.diff(np.log(e + 1e-6), axis=1), 0, None).sum(axis=1)
+        out["ritim"] = _robust01(flux)
+    else:
+        out["ses"] = np.zeros(n)
+        out["ritim"] = np.zeros(n)
+
+    fps, side = 4, 48
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-an", "-vf", f"fps={fps},scale={side}:{side},format=gray",
+                          "-f", "rawvideo", "pipe:1"], capture_output=True, check=True).stdout
+    fr = np.frombuffer(raw, dtype=np.uint8).reshape(-1, side, side).astype(np.float32)
+    if len(fr) < 2:
+        out["hareket"] = np.zeros(n)
+        out["isik"] = np.zeros(n)
+    else:
+        motion = np.r_[0, np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))]
+        luma = fr.mean(axis=(1, 2))
+        bright = np.r_[0, np.abs(np.diff(luma))]
+        per_sec = lambda a: np.pad(a, (0, max(0, n * fps - a.size)))[: n * fps].reshape(n, fps).max(axis=1)  # noqa: E731
+        out["hareket"] = _robust01(per_sec(motion))
+        out["isik"] = _robust01(per_sec(bright))
+    return out
+
+
+@dataclass
+class Window:
+    start: float
+    end: float
+    score: float
+    reasons: list[str]
+
+
+def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duration: float, min_len: float, max_len: float,
+                 count: int, hook: float, taken: list[tuple[float, float]] | None = None) -> list[Window]:
+    """En güçlü, birbirine binmeyen kesitleri seçer. Güçlü an ilk 'hook' saniyede olmalı (kanca)."""
+    taken = list(taken or [])
+    total_w = sum(weights.values()) or 1
+    score = sum(weights[k] / total_w * feat[k] for k in FEATURES)
+    n = len(score)
+    if duration < 10:
+        return []
+    if duration < min_len:
+        return [Window(0.0, round(duration, 2), float(score.mean()), ["Videonun tamamı (kısa video)"])]
+    hook_n = max(1, int(round(hook)))
+    lengths = sorted({int(min_len), int((min_len + max_len) / 2), int(max_len)})
+    lengths = [L for L in lengths if L <= duration] or [int(duration)]
+    csum = np.r_[0, np.cumsum(score)]
+    cands = []
+    for L in lengths:
+        for s in range(0, n - L + 1):
+            mean = (csum[s + L] - csum[s]) / L
+            head = score[s:s + hook_n].max()
+            cands.append((mean + 0.5 * head + 0.05 * L / max_len, s, L))
+    cands.sort(reverse=True)
+    best = cands[0][0] if cands else 0
+    chosen: list[Window] = []
+    for val, s, L in cands:
+        if len(chosen) >= count or val < 0.75 * best:
+            break
+        a, b = float(s), float(min(s + L, duration))
+        if any(a < tb and b > ta for ta, tb in taken):
+            continue
+        taken.append((a, b))
+        sl = slice(s, s + L)
+        reasons = ["Güçlü giriş (ilk saniyelerde tepe)"] + [REASON_TEXT[k] for k in FEATURES
+                                                          if weights.get(k, 0) > 0 and feat[k][sl].mean() > 0.55]
+        chosen.append(Window(a, round(b, 2), round(float(val), 3), reasons))
+    return sorted(chosen, key=lambda w: w.start)
+
+
+def render(src: Path, out: Path, start: float, end: float, has_audio: bool, rc: dict, ctx: Context, p0: float, span: float) -> None:
+    """Dikey MP4 (varsayılan 1080x1920). Yatay kaynak ortadan kırpılır. Ses: kaynağın kendi sesi, seviye ayarlı."""
+    length = end - start
+    w, h, fps = int(rc.get("genislik", 1080)), int(rc.get("yukseklik", 1920)), int(rc.get("fps", 30))
+    crf, lufs = int(rc.get("video_kalite_crf", 18)), float(rc.get("ses_hedef_lufs", -14))
+    vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps},format=yuv420p"
+    args = ["-ss", f"{start:.3f}", "-i", str(src), "-t", f"{length:.3f}", "-map", "0:v:0", "-vf", vf,
+            "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-profile:v", "high", "-movflags", "+faststart"]
+    if has_audio:
+        af = (f"loudnorm=I={lufs}:TP=-1.5:LRA=11,afade=t=in:d=0.15,"
+              f"afade=t=out:st={max(0.0, length - 0.3):.3f}:d=0.3,aresample=48000")
+        args += ["-map", "0:a:0", "-af", af, "-c:a", "aac", "-b:a", "192k", "-ac", "2"]
+    tmp = out.with_suffix(".tmp.mp4")
+    _run_ffmpeg([*args, str(tmp)], length, ctx, p0, span, "Kesit hazırlanıyor")
+    tmp.replace(out)
+
+
+def _source(ctx: Context, m_source: str, original_path: str | None, file_id: str | None, name: str) -> tuple[Path, bool]:
+    """Kaynak videonun tam kaliteli hali. Drive'daysa geçici olarak indirilir (dönüşte silinmeli: True)."""
+    if m_source != "drive":
+        p = Path(original_path or "")
+        if not p.exists():
+            raise PermanentError("Orijinal video bulunamadı")
+        return p, False
+    from . import drive  # döngüsel içe aktarmayı önle
+
+    cache = Path(env().data_dir) / "cache" / "drive"
+    cache.mkdir(parents=True, exist_ok=True)
+    dest = cache / f"{file_id}{Path(name).suffix.lower() or '.mp4'}"
+    ctx.progress(20, "Tam kalite için Drive'dan okunuyor")
+    drive.client().download(file_id, dest)
+    return dest, True
+
+
+def _mark_failed(payload: dict) -> None:
+    with session_scope() as s:
+        for c in s.scalars(select(Clip).where(Clip.media_id == int(payload["medya_id"]), Clip.status == "hazirlaniyor")):
+            c.status = "hata"
+
+
+@handler("kesit_cikar", "Konser kesitleri", on_final_failure=_mark_failed)
+def extract(ctx: Context) -> dict:
+    mid = int(ctx.payload["medya_id"])
+    with session_scope() as s:
+        m = s.get(MediaFile, mid)
+        if m is None:
+            raise PermanentError("Video bulunamadı")
+        if m.status != "hazir" or not m.proxy_path or not Path(m.proxy_path).exists():
+            raise PermanentError("Video henüz hazırlanmadı")
+        proxy, duration, has_audio = Path(m.proxy_path), float(m.duration or 0), bool(m.has_audio)
+        src_info = (m.source, m.original_path, m.source_ref, m.original_filename)
+        cfg = settings_store.get_section(s, "kesit")
+        render_cfg = settings_store.get_section(s, "render")
+        # Onay/red verilmiş kesitler korunur; bekleyenler yeniden hesaplanır.
+        kept = [(float(c.start), float(c.end)) for c in s.scalars(select(Clip).where(
+            Clip.media_id == mid, Clip.status.in_(("onaylandi", "reddedildi"))))]
+        for c in s.scalars(select(Clip).where(Clip.media_id == mid, Clip.status.in_(("hazirlaniyor", "hazir", "hata")))):
+            for p in (c.output_path, c.thumb_path):
+                if p:
+                    Path(p).unlink(missing_ok=True)
+            s.delete(c)
+
+    ctx.progress(3, "Video analiz ediliyor (ses, hareket, ışık)")
+    feat = features(proxy, duration, has_audio)
+    weights = {"ses": float(cfg.get("agirlik_ses", 0.45)), "hareket": float(cfg.get("agirlik_hareket", 0.25)),
+               "isik": float(cfg.get("agirlik_isik", 0.2)), "ritim": float(cfg.get("agirlik_ritim", 0.1))}
+    wins = pick_windows(feat, weights, duration, float(cfg.get("en_kisa_saniye", 30)), float(cfg.get("en_uzun_saniye", 60)),
+                        int(cfg.get("video_basina_azami", 3)), float(cfg.get("kanca_saniye", 4)), kept)
+    if not wins:
+        return {"kesit": 0, "neden": "Video çok kısa ya da uygun yeni an bulunamadı"}
+
+    with session_scope() as s:
+        ids = []
+        for w in wins:
+            c = Clip(media_id=mid, start=w.start, end=w.end, score=w.score, reasons=w.reasons, status="hazirlaniyor")
+            s.add(c)
+            s.flush()
+            ids.append(c.id)
+
+    src, temp = _source(ctx, *src_info)
+    try:
+        span = 75 / len(ids)
+        for i, (cid, w) in enumerate(zip(ids, wins)):
+            out = storage.clip_output(cid)
+            render(src, out, w.start, w.end, has_audio, render_cfg, ctx, 22 + i * span, span)
+            th = storage.clip_thumb(cid)
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", str(out), "-frames:v", "1", "-vf", "scale=-2:640",
+                            "-q:v", "4", str(th)], check=True, capture_output=True)
+            with session_scope() as s:
+                c = s.get(Clip, cid)
+                c.output_path, c.thumb_path, c.status = str(out), str(th), "hazir"
+                c.output_info = {"boyut": out.stat().st_size, "sure": round(w.end - w.start, 2)}
+    finally:
+        if temp:
+            src.unlink(missing_ok=True)
+    return {"kesit": len(ids)}

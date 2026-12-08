@@ -138,3 +138,6 @@ def make_proxy_and_thumb(ctx: Context, mid: int, src: Path, start: float, span: 
     with session_scope() as s:
         m = s.get(MediaFile, mid)
         m.proxy_path, m.thumb_path, m.status = str(proxy), str(th), "hazir"
+        if settings_store.get(s, "kesit.otomatik_cikar", True):
+            from .jobs import queue
+            queue.enqueue(s, "kesit_cikar", {"medya_id": mid}, created_by="Otomatik")

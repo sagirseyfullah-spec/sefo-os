@@ -71,6 +71,19 @@ settings:
       kisa_video_en_kisa_saniye: {value: 12, label: "Önerilen kısa video sesi en az (saniye)"}
       kisa_video_en_uzun_saniye: {value: 30, label: "Önerilen kısa video sesi en fazla (saniye)"}
 
+  kesit:
+    label: "Konser kesitleri"
+    values:
+      en_kisa_saniye: {value: 30, label: "Kesit en az (saniye)"}
+      en_uzun_saniye: {value: 60, label: "Kesit en fazla (saniye)"}
+      video_basina_azami: {value: 3, label: "Bir konser videosundan en fazla kaç kesit"}
+      kanca_saniye: {value: 4, label: "Kesitin en güçlü anı ilk kaç saniye içinde olsun (kanca)"}
+      otomatik_cikar: {value: true, label: "Video hazırlanınca kesitler otomatik çıkarılsın"}
+      agirlik_ses: {value: 0.45, label: "Seçimde sesin yüksekliği (seyirci, nakarat) ağırlığı"}
+      agirlik_hareket: {value: 0.25, label: "Seçimde görüntüdeki hareket ağırlığı"}
+      agirlik_isik: {value: 0.2, label: "Seçimde ışık/efekt değişimi ağırlığı"}
+      agirlik_ritim: {value: 0.1, label: "Seçimde müzikal vuruş yoğunluğu ağırlığı"}
+
   drive:
     label: "Google Drive"
     values:
