@@ -97,14 +97,26 @@ def prepare_video(ctx: Context) -> dict:
         if m is None:
             raise PermanentError("Video bulunamadı")
         src = Path(m.original_path or "")
+    if not src.exists():
+        raise PermanentError("Orijinal video bulunamadı")
+
+    make_proxy_and_thumb(ctx, mid, src, 5, 85)
+    with session_scope() as s:
+        m = s.get(MediaFile, mid)
+        proxy = Path(m.proxy_path)
+    return {"proxy_mb": round(proxy.stat().st_size / 1e6, 1)}
+
+
+def make_proxy_and_thumb(ctx: Context, mid: int, src: Path, start: float, span: float) -> None:
+    """Kaynak videodan hafif kopya ve küçük resim üretir; medya kaydını 'hazir' yapar. Kaynağa yalnızca okur."""
+    with session_scope() as s:
+        m = s.get(MediaFile, mid)
         duration = float(m.duration) if m.duration else None
         portrait = m.orientation != "yatay"
         has_audio = bool(m.has_audio)
         target = int(settings_store.get(s, "medya.proxy_yukseklik", 960))
         crf = int(settings_store.get(s, "medya.proxy_kalite_crf", 28))
         thumb_at = float(settings_store.get(s, "medya.kucuk_resim_saniye", 3))
-    if not src.exists():
-        raise PermanentError("Orijinal video bulunamadı")
 
     # Hafif kopya: dikeyde yükseklik, yatayda genişlik 'target' olur; döndürme bilgisi uygulanır.
     scale = f"scale=-2:{target}" if portrait else f"scale={target}:-2"
@@ -114,10 +126,10 @@ def prepare_video(ctx: Context) -> dict:
             "-crf", str(crf), "-movflags", "+faststart"]
     if has_audio:
         args += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k", "-ac", "2"]
-    _run_ffmpeg([*args, str(tmp)], duration, ctx, 5, 85, "Hafif kopya oluşturuluyor")
+    _run_ffmpeg([*args, str(tmp)], duration, ctx, start, span, "Hafif kopya oluşturuluyor")
     tmp.replace(proxy)
 
-    ctx.progress(92, "Küçük resim alınıyor")
+    ctx.progress(start + span + 2, "Küçük resim alınıyor")
     th = storage.thumb(mid)
     at = min(thumb_at, max(0.0, (duration or 0) / 2))
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at}", "-i", str(proxy), "-frames:v", "1", "-vf", "scale=-2:480",
@@ -126,4 +138,3 @@ def prepare_video(ctx: Context) -> dict:
     with session_scope() as s:
         m = s.get(MediaFile, mid)
         m.proxy_path, m.thumb_path, m.status = str(proxy), str(th), "hazir"
-    return {"proxy_mb": round(proxy.stat().st_size / 1e6, 1)}

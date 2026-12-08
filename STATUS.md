@@ -17,7 +17,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-07 | **Google Drive bağlantısı Faz 1'den çıkarıldı** (Google Cloud kurulumu kullanıcı için zor). Konser videoları uygulamaya doğrudan yüklenecek. Drive, Faz 1 sonrası adım adım birlikte kurulacak. | Kullanıcı |
 | 2026-12-07 | İş kuyruğu Redis yerine doğrudan PostgreSQL üzerinde (daha az parça, aynı kalıcılık; yeniden başlatmada iş kaybı yok). | Teknik |
 | 2026-12-08 | Sunucu: Hetzner CPX42 (8 çekirdek, 16 GB, 320 GB, Helsinki), ~$70/ay. Kurulum betiğiyle açıldı, çalışıyor. | Kullanıcı |
-| 2026-12-08 | **Yapay zekâ ile sanatçının yeniden üretilmesi (Artist Studio) ve sıfırdan video üretimi İSTENMİYOR.** Faz 2 yeniden tanımlanacak: şarkılar mevcut görsel/videoların üzerine konacak. Başkalarının videolarının kullanımı telif açısından kullanıcıyla netleştirilecek. | Kullanıcı (kapsam onayı bekliyor) |
+| 2026-12-08 | **Yapay zekâ ile sanatçının yeniden üretilmesi (Artist Studio) ve sıfırdan video üretimi İSTENMİYOR.** Faz 2 yeniden tanımlanacak: şarkılar mevcut görsel/videoların üzerine konacak. Başkalarının videoları KULLANILMAYACAK (telif yok): viral videoların formatı ve kancası analiz edilip kendi arşivimiz ve telifsiz görüntülerle uyarlanacak. | Kullanıcı |
 | 2026-12-08 | Konser kesitleri 30–60 sn olacak; onaydan sonra Instagram'a otomatik **deneme reels** (trial reels) olarak atılacak. Resmi API trial_params ile destekliyor (doğrulandı). | Kullanıcı |
 | 2026-12-08 | Konser videoları yükleme yerine Drive'dan okunacak (salt-okunur). Drive bağlantısı adım adım birlikte kurulacak. | Kullanıcı |
 | 2026-12-08 | Viral video tespiti (Viral Radar) kullanıcıyla birlikte yapılacak. | Kullanıcı |
@@ -73,6 +73,14 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Telefonda dokunarak senkron: 1,5 / 4,0 / 6,5 sn dokunuşları aynen kaydedildi; ±0,1 sn düzeltme yenileyince korunuyor; canlı önizleme doğru satırı gösteriyor.
 - Yeni otomatik sonuç elle düzeltmeyi ezmiyor ("Otomatiğe dön" ile geçilir). Sözler değişince senkron "eski" uyarısı veriyor.
 - Model indirilemezse iş 3 denemeden sonra açık bir hata mesajıyla duruyor, şarkı bozulmuyor.
+
+## Doğrulananlar — Google Drive (2026-12-08)
+- 40 otomatik test geçti (Drive API'si testte taklit edildi; gerçek hesapla deneme sunucuda yapılacak).
+- Servis hesabı anahtarı: yanlış/bozuk dosya anlaşılır mesajla reddediliyor; anahtar sunucuda yalnızca sahibinin okuyabileceği dosyada, API hiçbir yanıtta gizli anahtarı vermiyor.
+- Tarama: alt klasörler ve sayfalama dahil yalnızca LİSTE çıkarır, dosya indirmez; aynı içerik (Drive özeti) tek kez alınır; tekrar taramada yeni kayıt açılmaz.
+- Hazırlama: indir → özet doğrulama → hafif kopya + küçük resim → geçici dosya silinir. Bozuk indirme ve Drive'dan silinmiş dosya açık hata verir, tekrar denenebilir.
+- Drive'a yalnızca okuma istekleri gider (drive.readonly kapsamı).
+- Eski veritabanı yeni sürüme kendiliğinden güncelleniyor (mevcut kayıtlar korunarak).
 
 ## Bilinen eksikler / sonra yapılacak
 - Bölüm/nakarat tahmini yalnızca yapay şarkıyla sınandı. Gerçek şarkılarda doğruluk ilk 5 şarkıyla ölçülüp ayarlanacak.

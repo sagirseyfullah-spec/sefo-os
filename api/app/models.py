@@ -192,17 +192,33 @@ class LyricsSync(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class DriveFolder(Base):
+    """İzlenen Google Drive klasörleri (salt-okunur)."""
+
+    __tablename__ = "drive_folders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    folder_id: Mapped[str] = mapped_column(String(200), unique=True)
+    name: Mapped[str] = mapped_column(String(300))
+    added_by: Mapped[str | None] = mapped_column(String(120))
+    last_scan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_scan_result: Mapped[dict | None] = mapped_column(Json)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class MediaFile(Base):
     """Konser videosu ve diğer görsel kaynaklar. Orijinal asla değiştirilmez; analiz hafif kopya (proxy) üzerinde yapılır."""
 
     __tablename__ = "media_files"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    source: Mapped[str] = mapped_column(String(20), default="yukleme")     # yukleme | drive (sonra)
-    source_ref: Mapped[str | None] = mapped_column(String(200))             # Drive dosya kimliği vb.
+    source: Mapped[str] = mapped_column(String(20), default="yukleme")     # yukleme | drive
+    source_ref: Mapped[str | None] = mapped_column(String(200), index=True)  # Drive dosya kimliği
+    drive_md5: Mapped[str | None] = mapped_column(String(32), index=True)   # Drive'ın verdiği özet (indirmeden kopya tespiti)
+    drive_path: Mapped[str | None] = mapped_column(Text)                    # Drive'daki klasör yolu (ör. "2024/İzmir")
     original_filename: Mapped[str] = mapped_column(String(255))
     original_path: Mapped[str | None] = mapped_column(Text)
-    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), unique=True)  # Drive'da henüz indirilmemişse boş
     size: Mapped[int] = mapped_column(BigInteger)
     duration: Mapped[float | None] = mapped_column(Numeric(10, 3))
     width: Mapped[int | None] = mapped_column(Integer)
@@ -213,7 +229,7 @@ class MediaFile(Base):
     orientation: Mapped[str | None] = mapped_column(String(10))             # dikey | yatay | kare
     proxy_path: Mapped[str | None] = mapped_column(Text)
     thumb_path: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(20), default="hazirlaniyor")  # hazirlaniyor | hazir | hata
+    status: Mapped[str] = mapped_column(String(20), default="hazirlaniyor")  # listede | hazirlaniyor | hazir | hata | kopya
     # Konser bilgisi (elle girilir; sonraki adımlarda otomatik önerilecek)
     city: Mapped[str | None] = mapped_column(String(120))
     venue: Mapped[str | None] = mapped_column(String(200))

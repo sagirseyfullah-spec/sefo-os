@@ -26,7 +26,7 @@ def _out(m: MediaFile, song_titles: dict[int, str] | None = None) -> dict:
         "boyut": m.size, "sehir": m.city, "mekan": m.venue, "tarih_konser": m.concert_date,
         "sarki_id": m.song_id, "sarki": (song_titles or {}).get(m.song_id) if m.song_id else None,
         "sarki_kaynak": m.song_source, "not": m.notes, "yukleyen": m.created_by,
-        "kucuk_resim": bool(m.thumb_path), "onizleme": bool(m.proxy_path),
+        "drive_yolu": m.drive_path, "kucuk_resim": bool(m.thumb_path), "onizleme": bool(m.proxy_path),
         "tarih": m.created_at.isoformat() if m.created_at else None,
     }
 
@@ -42,7 +42,7 @@ def list_media(q: str | None = None, yon: str | None = None, sarki_id: int | Non
     if q:
         like = f"%{q}%"
         stmt = stmt.where(or_(MediaFile.original_filename.ilike(like), MediaFile.city.ilike(like),
-                              MediaFile.venue.ilike(like), MediaFile.notes.ilike(like)))
+                              MediaFile.venue.ilike(like), MediaFile.notes.ilike(like), MediaFile.drive_path.ilike(like)))
     if yon:
         stmt = stmt.where(MediaFile.orientation == yon)
     if sarki_id:
@@ -66,7 +66,7 @@ def _get(s: Session, mid: int) -> MediaFile:
 @router.get("/{mid}")
 def detail(mid: int, s: Session = Depends(get_session)) -> dict:
     m = _get(s, mid)
-    job = s.scalar(select(Job).where(Job.type == "video_hazirla", Job.payload["medya_id"].as_integer() == mid)
+    job = s.scalar(select(Job).where(Job.type.in_(("video_hazirla", "drive_hazirla")), Job.payload["medya_id"].as_integer() == mid)
                    .order_by(Job.id.desc()).limit(1))
     return _out(m, _titles(s)) | {
         "codec": m.video_codec, "teknik": m.probe or {},
@@ -113,12 +113,13 @@ def update(mid: int, body: MediaUpdate, request: Request, s: Session = Depends(g
 @router.post("/{mid}/yeniden-hazirla")
 def reprocess(mid: int, request: Request, s: Session = Depends(get_session)) -> dict:
     m = _get(s, mid)
-    active = s.scalar(select(Job.id).where(Job.type == "video_hazirla", Job.payload["medya_id"].as_integer() == mid,
-                                           Job.status.in_(queue.ACTIVE)))
+    active = s.scalar(select(Job.id).where(Job.type.in_(("video_hazirla", "drive_hazirla")),
+                                           Job.payload["medya_id"].as_integer() == mid, Job.status.in_(queue.ACTIVE)))
     if active:
         raise HTTPException(409, "Bu video zaten hazırlanıyor")
     m.status = "hazirlaniyor"
-    j = queue.enqueue(s, "video_hazirla", {"medya_id": mid}, created_by=actor(request))
+    j = queue.enqueue(s, "drive_hazirla" if m.source == "drive" else "video_hazirla", {"medya_id": mid},
+                      created_by=actor(request))
     return {"is_id": j.id}
 
 
@@ -137,3 +138,20 @@ def preview(mid: int, s: Session = Depends(get_session)):
 @router.get("/{mid}/kucuk-resim")
 def thumbnail(mid: int, s: Session = Depends(get_session)):
     return _file(_get(s, mid).thumb_path, "image/jpeg")
+
+
+class PrepareIn(BaseModel):
+    idler: list[int] = Field(min_length=1, max_length=200)
+
+
+@router.post("/hazirla")
+def prepare_many(body: PrepareIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Drive'da listelenmiş (henüz indirilmemiş) videoları hazırlama kuyruğuna alır."""
+    n = 0
+    for m in s.scalars(select(MediaFile).where(MediaFile.id.in_(body.idler))):
+        if m.source == "drive" and m.status in ("listede", "hata"):
+            m.status = "hazirlaniyor"
+            queue.enqueue(s, "drive_hazirla", {"medya_id": m.id}, created_by=actor(request))
+            n += 1
+    audit(s, request, "drive_hazirla", {"adet": n})
+    return {"kuyruga_alinan": n}

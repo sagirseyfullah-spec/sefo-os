@@ -91,6 +91,11 @@ def main() -> None:
     log.info("İşçi başladı")
     while not _stop.is_set():
         try:
+            from .. import drive
+            drive.scheduler_tick()
+        except Exception:  # noqa: BLE001
+            log.exception("Zamanlayıcı hatası")
+        try:
             worked = run_one()
         except Exception:  # noqa: BLE001 — veritabanı geçici olarak kapalıysa işçi çökmesin
             log.exception("İşçi döngüsünde hata")

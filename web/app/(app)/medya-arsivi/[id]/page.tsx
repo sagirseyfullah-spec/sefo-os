@@ -8,7 +8,7 @@ import { api, fmtDate, fmtDur } from "@/lib/api";
 type Detail = {
   id: number; dosya_adi: string; durum: string; sure: number | null; genislik: number | null; yukseklik: number | null;
   fps: number | null; yon: string | null; ses_var: boolean | null; boyut: number; sehir: string | null; mekan: string | null;
-  tarih_konser: string | null; sarki_id: number | null; sarki_kaynak: string | null; not: string | null; yukleyen: string | null;
+  tarih_konser: string | null; sarki_id: number | null; sarki_kaynak: string | null; not: string | null; yukleyen: string | null; drive_yolu: string | null;
   onizleme: boolean; codec: string | null; tarih: string | null;
   is: { durum: string; ilerleme: number; mesaj: string | null; hata: string | null } | null;
 };
@@ -69,6 +69,12 @@ export default function MediaDetail() {
         <div className="card"><strong>Hazırlanıyor</strong><div className="muted small">{d.is?.mesaj ?? "Sırada"}</div>
           <div className="bar"><div style={{ width: `${d.is?.ilerleme ?? 0}%` }} /></div></div>
       )}
+      {d.durum === "listede" && (
+        <div className="card"><strong>Drive'da — henüz hazırlanmadı</strong>
+          <div className="muted small">Bu video Google Drive'da duruyor{d.drive_yolu ? ` (${d.drive_yolu})` : ""}. Hazırlayınca sunucu videoyu geçici olarak okur, önizleme için hafif kopyasını alır. Drive'daki dosyaya dokunulmaz.</div>
+          <button className="btn primary" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Hazırla</button></div>
+      )}
+      {d.durum === "kopya" && <div className="card small muted">{d.not ?? "Bu video arşivde zaten var."}</div>}
       {d.durum === "hata" && (
         <div className="card"><strong style={{ color: "var(--err)" }}>Hazırlama başarısız</strong>{d.is?.hata && <div className="err">{d.is.hata.split("\n")[0]}</div>}
           <button className="btn" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Tekrar dene</button></div>

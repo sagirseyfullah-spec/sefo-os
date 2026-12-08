@@ -71,6 +71,12 @@ settings:
       kisa_video_en_kisa_saniye: {value: 12, label: "Önerilen kısa video sesi en az (saniye)"}
       kisa_video_en_uzun_saniye: {value: 30, label: "Önerilen kısa video sesi en fazla (saniye)"}
 
+  drive:
+    label: "Google Drive"
+    values:
+      otomatik_tarama_dakika: {value: 60, label: "Drive klasörleri kaç dakikada bir yeni video için taransın (0 = kapalı)"}
+      yeni_dosyalari_otomatik_hazirla: {value: false, label: "Yeni bulunan videolar otomatik hazırlansın (kapalıyken siz seçersiniz)"}
+
   soz_senkron:
     label: "Söz senkronu"
     values:

@@ -9,3 +9,5 @@ soundfile==0.14.0
 numpy==2.5.5
 scipy==1.18.1
 faster-whisper==1.2.1
+google-auth==2.63.3
+requests==2.34.2

@@ -17,7 +17,7 @@ from .db import get_session
 from .jobs import queue
 from .jobs import registry  # noqa: F401 — iş türlerini kaydeder
 from .jobs.handlers import HANDLERS, LABELS
-from .routes import media, songs, uploads
+from .routes import drive as drive_routes, media, songs, uploads
 from .models import AppSetting, AuditLog, CostEntry, Job, StylePreset
 from .startup import init_db
 
@@ -255,3 +255,4 @@ app.include_router(api)
 app.include_router(uploads.router)
 app.include_router(songs.router)
 app.include_router(media.router)
+app.include_router(drive_routes.router)
