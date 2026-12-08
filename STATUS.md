@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-07
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Sıradaki: sunucu kurulumu (onayla) ve gerçek şarkıyla deneme.
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Sıradaki (Yol 1): konser kesitlerini otomatik bulma ve kesme → onay ekranı → Instagram deneme reels.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -21,6 +21,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-08 | Konser kesitleri 30–60 sn olacak; onaydan sonra Instagram'a otomatik **deneme reels** (trial reels) olarak atılacak. Resmi API trial_params ile destekliyor (doğrulandı). | Kullanıcı |
 | 2026-12-08 | Konser videoları yükleme yerine Drive'dan okunacak (salt-okunur). Drive bağlantısı adım adım birlikte kurulacak. | Kullanıcı |
 | 2026-12-08 | Viral video tespiti (Viral Radar) kullanıcıyla birlikte yapılacak. | Kullanıcı |
+| 2026-12-08 | **Ürün iki yol olarak sadeleştirildi.** Yol 1 (önce): Drive'daki konser videolarından farklı güzel anlar 30–60 sn kesilir, KENDİ SESLERİYLE, SÖZSÜZ; onayla Instagram'a deneme reels + TikTok için hazırlanır. Yol 2 (sonra): şarkı kesitleri + senkron söz + telifsiz hazır videolar, viral formatlardan uyarlanmış kendi fikirlerimizle (çekim yok, yapay zekâ ile video üretimi yok). | Kullanıcı |
 
 ## Değişmez kurallar
 - Stil/kurgu/yazı tipi/geçiş vb. tüm ayarlar Ayarlar ekranından değişir, koda gömülmez.
