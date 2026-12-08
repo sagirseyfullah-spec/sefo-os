@@ -85,7 +85,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 
 ## Doğrulananlar — Konser kesitleri + Onay Merkezi (Yol 1, 2026-12-08)
 - 43 otomatik test geçti. Yapay konser videosunda (90 sn, 40. sn'de seyirci coşkusu) sistem anı kancalı bir kesitle buldu (kesit 40. sn'de başlıyor).
-- Kesitler 1080×1920, kendi sesi, ses seviyesi -14 LUFS, süre ayarlardaki aralıkta (30–60 sn), birbirine binmiyor.
+- Kesitler 1080×1920, kendi sesi, ses seviyesi -14 LUFS, birbirine binmiyor. Süre esnek: en az 30 sn; an sürüyorsa 75 sn’ye kadar uzar, an bitince (enerji düşünce) biter — testte kısa coşku ≤40 sn, uzun an ~68 sn ve anın bittiği yerde.
 - Telefonda: video yükle → kesit 21 sn'de hazır → Onay Merkezi'nde izle, notla onayla, indir; yenilemede karar korunuyor.
 - Yeniden kesit çıkarmada onay/red verilmiş kesitler korunuyor, yenileri onlarla çakışmıyor.
 - Seçim ölçütleri (ses, hareket, ışık, ritim) ücretsiz ve sunucuda; ağırlıklar Ayarlar'da. Gerçek konser videolarıyla ilk partiden sonra kullanıcı kararlarına göre ayarlanacak.

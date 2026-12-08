@@ -75,7 +75,7 @@ settings:
     label: "Konser kesitleri"
     values:
       en_kisa_saniye: {value: 30, label: "Kesit en az (saniye)"}
-      en_uzun_saniye: {value: 60, label: "Kesit en fazla (saniye)"}
+      en_uzun_saniye: {value: 75, label: "Kesit en fazla (saniye) — an güzelse bu kadar uzayabilir, an bitince daha erken biter"}
       video_basina_azami: {value: 3, label: "Bir konser videosundan en fazla kaç kesit"}
       kanca_saniye: {value: 4, label: "Kesitin en güçlü anı ilk kaç saniye içinde olsun (kanca)"}
       otomatik_cikar: {value: true, label: "Video hazırlanınca kesitler otomatik çıkarılsın"}

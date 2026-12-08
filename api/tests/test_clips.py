@@ -62,7 +62,7 @@ def test_finds_crowd_moment_and_renders(c, tmp_path, small_render):  # noqa: F81
     clips = res["ogeler"]
     assert 1 <= len(clips) <= 2 and res["sayilar"] == {"hazir": len(clips)}
     best = clips[0]  # en yüksek puanlı önce
-    assert 30 <= best["sure"] <= 60
+    assert 30 <= best["sure"] <= 40  # kısa coşku: uzatılmaz, an bitince biter
     # Kanca: coşkunun başladığı an (40. sn) kesitin ilk 4 saniyesinde.
     assert best["baslangic"] <= 40 <= best["baslangic"] + 4, best
     assert any("Ses yükseliyor" in r for r in best["nedenler"])
@@ -114,3 +114,12 @@ def test_short_video(c, tmp_path, small_render):  # noqa: F811
     worker.run_one(); worker.run_one()
     clips = c.get("/api/kesitler").json()["ogeler"]
     assert len(clips) == 1 and clips[0]["baslangic"] == 0 and 19 <= clips[0]["sure"] <= 20.5
+
+
+def test_long_strong_moment_extends_beyond_60(c, tmp_path, small_render):  # noqa: F811
+    # 100 sn video, 20–88 arası uzun ve güçlü bir an: kesit 60 sn'yi aşıp anın bittiği yerde bitmeli.
+    upload_video(c, make_concert(tmp_path / "uzun.mp4", seconds=100, peak=(20, 88)))
+    worker.run_one(); worker.run_one()
+    best = c.get("/api/kesitler").json()["ogeler"][0]
+    assert best["baslangic"] <= 20 <= best["baslangic"] + 4, best
+    assert 62 <= best["sure"] <= 75 and abs(best["bitis"] - 88) <= 3, best

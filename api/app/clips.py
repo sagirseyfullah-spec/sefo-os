@@ -95,19 +95,25 @@ def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duratio
     if duration < min_len:
         return [Window(0.0, round(duration, 2), float(score.mean()), ["Videonun tamamı (kısa video)"])]
     hook_n = max(1, int(round(hook)))
-    lengths = sorted({int(min_len), int((min_len + max_len) / 2), int(max_len)})
-    lengths = [L for L in lengths if L <= duration] or [int(duration)]
+    min_n, max_n = int(min_len), int(max_len)
     csum = np.r_[0, np.cumsum(score)]
     cands = []
-    for L in lengths:
-        for s in range(0, n - L + 1):
-            mean = (csum[s + L] - csum[s]) / L
-            head = score[s:s + hook_n].max()
-            cands.append((mean + 0.5 * head + 0.05 * L / max_len, s, L))
+    for st in range(0, n - min_n + 1):
+        head = score[st:st + hook_n].max()
+        best_v, best_e, best_brk = -1.0, st + min_n, 0.0
+        # Bitişi esnek seç: güzel an sürüyorsa uzar, an bitince (enerji düşünce, konu değişince) biter.
+        for e in range(st + min_n, min(st + max_n, n) + 1):
+            mean = (csum[e] - csum[st]) / (e - st)
+            before = score[max(st, e - 4):e].mean()
+            brk = 0.15 if e >= n else float(np.clip(before - score[e:e + 4].mean(), 0, 1))
+            v = mean + 0.2 * brk + 0.02 * (e - st) / max_n  # eşit güzellikte daha uzun olanı tercih et (çok hafif)
+            if v > best_v:
+                best_v, best_e, best_brk = v, e, brk
+        cands.append((best_v + 0.5 * head, st, best_e - st, best_brk))
     cands.sort(reverse=True)
     best = cands[0][0] if cands else 0
     chosen: list[Window] = []
-    for val, s, L in cands:
+    for val, s, L, brk in cands:
         if len(chosen) >= count or val < 0.75 * best:
             break
         a, b = float(s), float(min(s + L, duration))
@@ -117,6 +123,8 @@ def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duratio
         sl = slice(s, s + L)
         reasons = ["Güçlü giriş (ilk saniyelerde tepe)"] + [REASON_TEXT[k] for k in FEATURES
                                                           if weights.get(k, 0) > 0 and feat[k][sl].mean() > 0.55]
+        if brk > 0.2 and b < duration:
+            reasons.append("An bittiği yerde bitiyor")
         chosen.append(Window(a, round(b, 2), round(float(val), 3), reasons))
     return sorted(chosen, key=lambda w: w.start)
 
