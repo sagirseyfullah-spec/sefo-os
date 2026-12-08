@@ -19,6 +19,7 @@ class Env(BaseSettings):
     data_dir: Path = Path("/data")
 
     anthropic_api_key: str | None = None
+    pexels_api_key: str | None = None
     google_service_account_file: Path | None = None
 
     # Erişim çerezinin yalnızca HTTPS üzerinden gönderilmesi (sunucuda açık, yerel geliştirmede kapalı).

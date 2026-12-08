@@ -22,6 +22,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-08 | Konser videoları yükleme yerine Drive'dan okunacak (salt-okunur). Drive bağlantısı adım adım birlikte kurulacak. | Kullanıcı |
 | 2026-12-08 | Viral video tespiti (Viral Radar) kullanıcıyla birlikte yapılacak. | Kullanıcı |
 | 2026-12-08 | **Ürün iki yol olarak sadeleştirildi.** Yol 1 (önce): Drive'daki konser videolarından farklı güzel anlar 30–60 sn kesilir, KENDİ SESLERİYLE, SÖZSÜZ; onayla Instagram'a deneme reels + TikTok için hazırlanır. Yol 2 (sonra): şarkı kesitleri + senkron söz + telifsiz hazır videolar, viral formatlardan uyarlanmış kendi fikirlerimizle (çekim yok, yapay zekâ ile video üretimi yok). | Kullanıcı |
+| 2026-12-08 | Claude API kullanımı onaylandı (Yol 2 fikir üretimi; tahmini $5–15/ay, kullanıcı Anthropic'te aylık limit koyacak + sistem bütçe sınırı). Pexels (ücretsiz) telifsiz video kaynağı. | Kullanıcı |
 
 ## Değişmez kurallar
 - Stil/kurgu/yazı tipi/geçiş vb. tüm ayarlar Ayarlar ekranından değişir, koda gömülmez.

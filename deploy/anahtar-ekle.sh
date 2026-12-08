@@ -1,0 +1,24 @@
+#!/bin/bash
+# Sunucuya bir API anahtarı ekler veya değiştirir (.env dosyasına; ekranda görünmez, kayıtlara yazılmaz).
+# Kullanım: bash /opt/sefo-os/deploy/anahtar-ekle.sh
+set -euo pipefail
+cd /opt/sefo-os
+echo "Hangi anahtar?"
+echo "  1) Claude (Anthropic)"
+echo "  2) Pexels (telifsiz videolar)"
+read -rp "Seçim (1/2): " CH
+case "$CH" in
+  1) NAME=ANTHROPIC_API_KEY ;;
+  2) NAME=PEXELS_API_KEY ;;
+  *) echo "Geçersiz seçim"; exit 1 ;;
+esac
+read -rsp "Anahtarı yapıştırın (ekranda görünmez): " VAL
+echo
+[ -n "$VAL" ] || { echo "Boş anahtar, değişiklik yapılmadı"; exit 1; }
+umask 077
+grep -v "^${NAME}=" .env > .env.yeni || true
+printf '%s=%s\n' "$NAME" "$VAL" >> .env.yeni
+mv .env.yeni .env
+chmod 600 .env
+docker compose up -d api worker
+echo "== ${NAME} kaydedildi ve sistem yeniden başlatıldı."
