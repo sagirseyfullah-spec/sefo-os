@@ -9,7 +9,7 @@ import { STATUS_TR, type SongVideo } from "@/lib/songVideo";
 
 type Song = { id: number; baslik: string; durum: string; sure: number | null };
 type Sug = { baslangic: number; bitis: number; neden: string[]; sozler: string[] };
-type SugRes = { oneriler: Sug[]; senkron_var: boolean; sure: number; dis_servis_izni: boolean;
+type SugRes = { oneriler: Sug[]; senkron_var: boolean; sure: number; dis_servis_izni: boolean; fikir_saglayici: string;
                 sinirlar: { en_kisa: number; ideal: [number, number]; en_uzun: number } };
 
 function Player({ sid, a, b }: { sid: number; a: number; b: number }) {
@@ -64,7 +64,7 @@ function NewVideo({ onCreated }: { onCreated: (id: number) => void }) {
       {sug && (
         <>
           {!sug.senkron_var && <div className="notice small">Bu şarkının sözleri senkronlanmamış: videoda söz çıkmaz. Önce Music Library'de sözleri senkronlayın.</div>}
-          {!sug.dis_servis_izni && <div className="notice small">Bu şarkı için dış servis izni kapalı: Claude'dan fikir alınamaz (fikri kendiniz yazabilirsiniz).</div>}
+          {!sug.dis_servis_izni && sug.fikir_saglayici === "claude" && <div className="notice small">Bu şarkı için dış servis izni kapalı: Claude'dan fikir alınamaz (fikri kendiniz yazabilirsiniz).</div>}
           <p className="muted small">Önerilen kesitler ({sug.sinirlar.en_kisa}–{sug.sinirlar.en_uzun} sn, ideal {sug.sinirlar.ideal[0]}–{sug.sinirlar.ideal[1]} sn). Sözler yarıda kesilmez.</p>
           {sug.oneriler.map((o, i) => (
             <div key={i} className="card" style={{ padding: 10, marginBottom: 8 }}>
@@ -97,7 +97,7 @@ export default function SongVideos() {
   return (
     <>
       <h1>Şarkı Videoları</h1>
-      <p className="sub">Şarkının akılda kalan kısmı + telifsiz hazır görüntüler + ekranda senkron sözler. Fikri Claude ile birlikte bulursunuz, üretimi siz başlatırsınız; hazır olan video Onay Merkezi'ne düşer.</p>
+      <p className="sub">Şarkının akılda kalan kısmı + telifsiz hazır görüntüler + ekranda senkron sözler. Fikri yapay zekâyla birlikte bulursunuz, üretimi siz başlatırsınız; hazır olan video Onay Merkezi'ne düşer.</p>
       <NewVideo onCreated={(id) => router.push(`/sarki-videolari/${id}`)} />
       <h2 style={{ marginTop: 24 }}>Videolar</h2>
       {res.error && <div className="err">{res.error}</div>}

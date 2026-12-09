@@ -1,0 +1,84 @@
+# SEFO OS — İlerleme Özeti
+
+Son güncelleme: 2026-12-09
+Ayrıntılı teknik durum ve tüm karar listesi: `STATUS.md`. Yol 2 kapsamı: `docs/YOL2-SARKI-VIDEOLARI.md`.
+
+## Ürün ne?
+SEFO için mobil uyumlu, özel bir site: **https://5-222-67-83.sslip.io**. Siteye yalnızca gizli giriş bağlantısıyla girilir.
+İki yol var:
+- **Yol 1 — Konser kesitleri:** Drive'daki konser videolarından güzel anlar kendi sesiyle ve sözsüz kesilir, onaya sunulur. Onaylananlar ileride Instagram'a deneme reels ve TikTok'a gidecek.
+- **Yol 2 — Şarkı videoları:** Şarkının akılda kalan kısmı, telifsiz hazır görüntüler ve ekranda senkron sözlerle videoya dönüşür. Fikirler viral formatlardan kendimize göre uyarlanır. Amaç, şarkının ses olarak yayılması.
+
+## Yapılanlar
+- **Sunucu:**
+  - Hetzner CPX42 (8 çekirdek, 16 GB bellek, Helsinki), yaklaşık $70/ay. Açık, HTTPS çalışıyor, günlük yedek alınıyor.
+  - Güncelleme: `bash /opt/sefo-os/deploy/guncelle.sh`.
+  - Anahtar ekleme: `deploy/anahtar-ekle.sh`.
+- **Temel:**
+  - İş kuyruğu (yeniden denemeli).
+  - Gizli bağlantıyla giriş.
+  - Ayarlar: hiçbir ayar kodda sabit değil.
+  - Bütçe koruması ve harcama kaydı.
+- **Music Library:**
+  - Şarkı yükleme ve analiz (tempo, ton, bölümler).
+  - Söz girişi.
+  - Söz senkronu: otomatik (sunucuda, ücretsiz) ve dokunarak elle.
+- **Medya Arşivi + Google Drive:**
+  - Doğrudan video yükleme.
+  - Drive salt-okunur bağlantı: kod hazır, kullanıcının Google tarafı kurulumu bekliyor.
+- **Yol 1:**
+  - Kesit seçimi ses, hareket, ışık ve ritme bakıyor; en az 30 sn, an sürdükçe 75 sn'ye kadar uzuyor.
+  - Çıktı 1080×1920.
+  - Onay Merkezi: izle, onayla/reddet, not yaz, indir.
+- **Yol 2 (sunucuya kuruldu, 2026-12-09):**
+  - Kesit önerisi: 15–40 sn, ideal 20–25 sn. Söz yarıda kesilmez, sözlü ve nakaratlı kısım öne çıkar.
+  - Söz stilleri kütüphanesi: 10 stil, 7 ücretsiz yazı tipi (hepsinde Türkçe harfler var), Ayarlar'da canlı önizleme.
+  - Yapay zekâ ile 3 fikir ve yorumla düzeltme.
+  - Pixabay telifsiz görüntüleri, vuruşa göre kesme, kanca yazısı ve güvenli alan.
+  - Onay Merkezi'nde "Şarkı videoları" sekmesi.
+  - Viral Radar: 8 hazır format; bağlantı ve anlatımdan yeni format çıkarma.
+- **Testler:** 15'i Yol 2'ye ait olmak üzere tüm otomatik testler geçti. Telefon görünümünde baştan sona deneme yapıldı.
+
+## Ücretsiz yerel yapay zekâ (Ollama) — kod tamam, GitHub'a gönderildi, sunucuda denenmedi
+Kullanıcı fikir üretiminin ücretsiz olmasını istedi.
+- Sunucuya Ollama servisi eklendi (`docker-compose.yml`).
+- Fikir üretimi ve viral format çıkarma "yerel" (ücretsiz) ya da "claude" (ücretli) çalışabiliyor; Ayarlar > Yapay zekâ'dan seçiliyor.
+- Varsayılan: yerel, model `qwen3:8b`. Model ilk kullanımda bir kez indiriliyor.
+- Yerel modelde ücret yok ve bütçe sınırına takılmıyor. Veri dışarı çıkmadığı için yayınlanmamış şarkılarda da çalışıyor.
+- Ekran yazıları hangi yapay zekânın kullanıldığını, ücretsiz olup olmadığını ve süresini gösteriyor.
+- Testler geçti, ancak bunlar taklit Ollama ile yapıldı. Gerçek model bu geliştirme ortamında indirilemedi.
+- **Sıradaki:** sunucuyu güncelleyip ilk gerçek denemeyi yapmak; hız ve Türkçe kalite ölçülecek. Tahmin: her fikir 1–3 dakika (ekran kartı yok). Yavaş ya da zayıf olursa Ayarlar'dan `qwen3:4b`, `gemma3:4b` gibi başka bir model denenebilir.
+
+## Kalan işler
+1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
+2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.
+3. Google Drive kurulumu, kullanıcıyla adım adım (5.1–5.5):
+   - Google Cloud projesi ve Drive API.
+   - `sefo-drive` servis hesabı ve JSON anahtarı.
+   - Anahtarı Medya Arşivi'ne yükleme.
+   - Klasörü servis hesabıyla "Görüntüleyen" olarak paylaşma ve bağlantısını eklemek.
+4. Otomatik söz senkronu sunucuda bir kez başarısız olmuştu; tekrar denenip hata görüntüsü alınacak.
+5. Instagram deneme reels otomatik gönderimi: Meta geliştirici uygulaması ve profesyonel hesap gerekiyor, kullanıcıyla kurulacak.
+6. TikTok: taslak ya da indirme. Onaysız uygulamalar yalnızca gizli paylaşım yapabiliyor.
+7. Yol 2'yi sonra otomatiğe almak (günlük sınır ve bütçeyle). Şimdilik yalnız kullanıcı başlatıyor.
+8. Hetzner'da fazladan "Primary IP" olup olmadığını kontrol etmek (her biri yaklaşık $0,60/ay).
+9. Gizli giriş bağlantısı bir fotoğrafta görünmüştü; Ayarlar'dan yenilenmesi önerildi.
+
+## Önemli kararlar (özet)
+- **Kullanıcı kuralları:**
+  - Ayarlar kodda sabit olmaz, hepsi Ayarlar'dan değişir.
+  - Orijinal dosyalara dokunulmaz; Drive salt-okunurdur.
+  - Anahtarlar yalnızca sunucudaki `.env` dosyasında tutulur, sohbete yazılmaz.
+  - Para harcatan işten önce kullanıcıya sorulur.
+  - Kullanıcıya sade Türkçe ile anlatılır.
+  - Onay olmadan yayın yapılmaz.
+- **Yapay zekâ ile sanatçıyı yeniden yaratmak yok.** Sıfırdan video üretimi yok, başkasının videosu kullanılmaz. Yalnızca telifsiz hazır görüntüler ve kendi konser videoları kullanılır.
+- **Yol 1:** kesitler kendi sesiyle ve sözsüz; en az 30 sn, esnek (an iyiyse 65–70 sn, an bitince 35–40 sn).
+- **Yol 2:**
+  - Süre 15 sn en az, 20–25 sn ideal, 40 sn en fazla.
+  - Söz görünümü videodan videoya değişir (stil kütüphanesi).
+  - Fikir yapay zekâyla birlikte bulunur, başlatma başta kullanıcıda.
+  - Görüntülerde insan olabilir; Ayarlar'dan kapatılabilir.
+- **Telifsiz görüntü kaynağı:** Pixabay (ücretsiz). Pexels yeni anahtar vermiyor.
+- **Fikir üretimi (2026-12-09):** kullanıcı isteğiyle sunucuda ücretsiz açık ağırlıklı model (Ollama) varsayılan oldu. Claude, Ayarlar'dan seçilebilen ücretli seçenek olarak kalıyor; anahtar sunucuda, bütçe korumalı.
+- **Giriş:** hesap sistemi yok, gizli bağlantı var. İş kuyruğu PostgreSQL üzerinde.

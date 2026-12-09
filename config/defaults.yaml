@@ -48,6 +48,10 @@ settings:
     values:
       kare_analizine_izin: {value: true, label: "Konser karelerinin Claude ile analizine izin ver"}
       model: {value: "claude-opus-5-5", label: "Kullanılacak Claude modeli"}
+      fikir_saglayici: {value: "yerel", label: "Video fikirlerini kim üretsin: yerel (sunucuda, ücretsiz, yavaş) ya da claude (ücretli, hızlı, daha yaratıcı)"}
+      yerel_model: {value: "qwen3:8b", label: "Yerel model adı (Ollama; ör. qwen3:8b, qwen3:4b, gemma3:4b, llama3.1:8b, mistral:7b) — değişince ilk kullanımda bir kez indirilir"}
+      yerel_zaman_asimi_dakika: {value: 15, label: "Yerel model bir yanıt için en fazla kaç dakika düşünebilsin"}
+      yerel_yaraticilik: {value: 0.8, label: "Yerel model yaratıcılığı (0 = hep aynı, 1 = çok değişken)"}
       analiz_kare_araligi_saniye: {value: 2, label: "Analiz için kaç saniyede bir kare alınsın"}
 
   yukleme:

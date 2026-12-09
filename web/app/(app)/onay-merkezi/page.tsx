@@ -98,7 +98,7 @@ function Songs() {
   const n = res.data?.sayilar ?? {};
   return (
     <>
-      <p className="sub">Şarkı + telifsiz görüntü + senkron sözlerle hazırlanan videolar. Beğenmediğinizi “Düzenle” ile Claude'la düzeltip yeniden üretebilirsiniz.</p>
+      <p className="sub">Şarkı + telifsiz görüntü + senkron sözlerle hazırlanan videolar. Beğenmediğinizi “Düzenle” ile yapay zekâyla düzeltip yeniden üretebilirsiniz.</p>
       <div className="row" style={{ marginBottom: 12 }}>
         {TABS.map(([k, label]) => (
           <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label} ({n[k] ?? 0})</button>

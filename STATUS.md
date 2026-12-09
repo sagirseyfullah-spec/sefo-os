@@ -24,6 +24,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-08 | **Ürün iki yol olarak sadeleştirildi.** Yol 1 (önce): Drive'daki konser videolarından farklı güzel anlar 30–60 sn kesilir, KENDİ SESLERİYLE, SÖZSÜZ; onayla Instagram'a deneme reels + TikTok için hazırlanır. Yol 2 (sonra): şarkı kesitleri + senkron söz + telifsiz hazır videolar, viral formatlardan uyarlanmış kendi fikirlerimizle (çekim yok, yapay zekâ ile video üretimi yok). | Kullanıcı |
 | 2026-12-08 | Claude API kullanımı onaylandı (Yol 2 fikir üretimi; tahmini $5–15/ay, kullanıcı Anthropic'te aylık limit koyacak + sistem bütçe sınırı). Pexels (ücretsiz) telifsiz video kaynağı. | Kullanıcı |
 | 2026-12-08 | Pexels yeni API anahtarı vermeyi geçici durdurdu → telifsiz video kaynağı olarak Pixabay (ücretsiz); Pexels anahtar açılınca ikinci kaynak olarak eklenebilir. | Teknik |
+| 2026-12-09 | Fikir üretimi varsayılan olarak sunucudaki ücretsiz açık ağırlıklı modelle (Ollama, `qwen3:8b`); Claude, Ayarlar'dan seçilebilen ücretli seçenek. Yerel model gerçek olarak henüz denenmedi. | Kullanıcı |
 | 2026-12-09 | Yol 2 kapsamı netleşti: `docs/YOL2-SARKI-VIDEOLARI.md` (15/20–25/40 sn, değişken söz stilleri kütüphanesi, Claude ile birlikte fikir, başta elle başlatma). | Kullanıcı |
 
 ## Değişmez kurallar

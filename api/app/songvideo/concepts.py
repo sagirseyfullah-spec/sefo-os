@@ -1,7 +1,8 @@
-"""Claude ile şarkı videosu fikirleri (ücretli: her çağrıdan önce bütçe kontrolü, sonra gerçek tutar kaydı).
+"""Şarkı videosu fikirleri ve viral format çıkarma — iki seçenek (Ayarlar > Yapay zekâ > fikir_saglayici):
 
-Claude'a yalnızca YAZI gider: şarkı adı, tempo/ton, kesitteki sözler, format listesi, stil adları ve kullanıcının
-yorumları. Ses dosyası gönderilmez. Şarkıda "dış servise izin" kapalıysa (ör. yayınlanmamış) hiçbir şey gönderilmez.
+- yerel  : sunucudaki açık ağırlıklı model (Ollama). Ücretsiz, veri dışarı çıkmaz, daha yavaş.
+- claude : Claude API. Ücretli (her çağrıdan önce bütçe kontrolü, sonra gerçek tutar kaydı), hızlı, daha yaratıcı.
+  Claude'a yalnızca YAZI gider (ses gitmez). Şarkıda "dış servise izin" kapalıysa (ör. yayınlanmamış) Claude kullanılmaz.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from ..config import env
 from ..db import session_scope
 from ..jobs.handlers import Context, PermanentError, handler
 from ..models import Lyrics, LyricsSync, Song, SongVideo, StylePreset, ViralFormat
-from . import segment
+from . import local_llm, segment
 
 # $ / 1M token (giriş, çıkış). Bilinmeyen model için en pahalısı varsayılır (bütçe korunur).
 PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50),
@@ -126,6 +127,32 @@ def _guard() -> None:
             raise PermanentError(str(e)) from e
 
 
+def ai_settings(s) -> dict:
+    g = lambda k, d: settings_store.get(s, f"yapay_zeka.{k}", d)  # noqa: E731
+    provider = str(g("fikir_saglayici", "yerel")).strip().lower()
+    return {"saglayici": "claude" if provider == "claude" else "yerel", "model": str(g("model", "claude-opus-5-5")),
+            "yerel_model": str(g("yerel_model", "qwen3:8b")), "zaman_asimi": float(g("yerel_zaman_asimi_dakika", 15)) * 60,
+            "yaraticilik": float(g("yerel_yaraticilik", 0.8))}
+
+
+def ask(ctx: Context, ai: dict, system: str, user: str, schema: type[BaseModel], effort: str, operation: str):
+    """Seçili sağlayıcıya sorar. (çıktı, maliyet $) döner."""
+    if ai["saglayici"] == "claude":
+        _guard()
+        ctx.progress(10, "Claude düşünüyor")
+        parsed, inp, out, served = call_claude(ai["model"], effort, system, user, schema)
+        with session_scope() as s:
+            usd = _charge(s, served, inp, out, operation, ctx.job_id)
+        return parsed, usd
+    ctx.progress(5, f"Sunucudaki yapay zekâ ({ai['yerel_model']}) hazırlanıyor")
+    try:
+        parsed, _, _ = local_llm.chat(ai["yerel_model"], system, user, schema, ctx.progress,
+                                      temperature=ai["yaraticilik"], timeout_s=ai["zaman_asimi"])
+    except local_llm.LocalError as e:
+        raise RuntimeError(str(e)) from e
+    return parsed, 0.0
+
+
 def _mark_failed(payload: dict) -> None:
     with session_scope() as s:
         v = s.get(SongVideo, int(payload["video_id"]))
@@ -134,7 +161,7 @@ def _mark_failed(payload: dict) -> None:
             v.error = "Fikir alınamadı; tekrar deneyin."
 
 
-@handler("sarki_fikir", "Claude ile video fikri", on_final_failure=_mark_failed)
+@handler("sarki_fikir", "Video fikri (yapay zekâ)", on_final_failure=_mark_failed)
 def ideas_job(ctx: Context) -> dict:
     vid = int(ctx.payload["video_id"])
     with session_scope() as s:
@@ -142,13 +169,13 @@ def ideas_job(ctx: Context) -> dict:
         if v is None:
             raise PermanentError("Video taslağı bulunamadı")
         song = s.get(Song, v.song_id)
-        if not song.external_ai_allowed or song.is_unreleased:
-            raise PermanentError("Bu şarkı için dış servis (Claude) izni kapalı; fikir alınamaz")
+        ai = ai_settings(s)
+        if ai["saglayici"] == "claude" and (not song.external_ai_allowed or song.is_unreleased):
+            raise PermanentError("Bu şarkı için dış servis (Claude) izni kapalı; Ayarlar'dan yerel yapay zekâyı seçin")
         sync = s.get(LyricsSync, song.id)
         lyr = s.get(Lyrics, song.id)
         seg_lines = segment.lines_in(sync.lines if sync else [], v.start, v.end)
         cfg = settings_store.get_section(s, "sarki_videosu")
-        model = str(settings_store.get(s, "yapay_zeka.model", "claude-opus-5-5"))
         effort = str(cfg.get("fikir_dusunme_seviyesi", "medium"))
         n = int(cfg.get("fikir_sayisi", 3))
         allow_people = bool(cfg.get("insan_olabilir", True))
@@ -163,7 +190,6 @@ def ideas_job(ctx: Context) -> dict:
 
     if not styles:
         raise PermanentError("Ayarlar'da hiç söz stili yok; önce bir stil ekleyin")
-    _guard()
     seg_text = "\n".join(ln.get("metin", "") for ln in seg_lines) or "(bu kesitte senkron söz yok)"
     convo = "\n".join(f"{'Kullanıcı' if m['rol'] == 'kullanici' else 'Sen'}: {m['metin']}" for m in chat[-12:])
     prev_text = "\n".join(f"{i + 1}. {p['baslik']} — kanca: {p['kanca_yazisi']} — stil: {p['stil_adi']}" for i, p in enumerate(prev))
@@ -185,8 +211,7 @@ Görüntülerde insan: {'olabilir' if allow_people else 'OLMAMALI (arama kelimel
 
 {n} fikir öner. Kullanıcının son yorumu varsa ona göre düzelt; beğendiği şeyleri koru."""
 
-    ctx.progress(10, "Claude fikir düşünüyor")
-    parsed, inp, out, served = call_claude(model, effort, SYSTEM, user, IdeaSet)
+    parsed, usd = ask(ctx, ai, SYSTEM, user, IdeaSet, effort, "sarki_video_fikri")
     ideas = []
     for it in parsed.fikirler[: max(1, n)]:
         d = it.model_dump()
@@ -196,14 +221,16 @@ Görüntülerde insan: {'olabilir' if allow_people else 'OLMAMALI (arama kelimel
         d["arama_kelimeleri"] = [k.strip()[:60] for k in d["arama_kelimeleri"] if k.strip()][:6]
         d["kanca_yazisi"] = d["kanca_yazisi"].strip()[:90]
         ideas.append(d)
+    if not ideas:
+        raise RuntimeError("Yapay zekâ fikir üretmedi; tekrar denenecek")
     with session_scope() as s:
-        usd = _charge(s, served, inp, out, "sarki_video_fikri", ctx.job_id)
         v = s.get(SongVideo, vid)
         v.ideas = ideas
-        v.chat = [*list(v.chat or []), {"rol": "claude", "metin": parsed.mesaj.strip(), "zaman": datetime.now(timezone.utc).isoformat()}]
+        v.chat = [*list(v.chat or []), {"rol": ai["saglayici"], "metin": parsed.mesaj.strip(),
+                                        "zaman": datetime.now(timezone.utc).isoformat()}]
         v.status = "fikir_hazir"
         v.error = None
-    return {"fikir": len(ideas), "maliyet_usd": round(usd, 4)}
+    return {"fikir": len(ideas), "maliyet_usd": round(usd, 4), "saglayici": ai["saglayici"]}
 
 
 def _format_failed(payload: dict) -> None:
@@ -213,17 +240,16 @@ def _format_failed(payload: dict) -> None:
             f.status = "hata"
 
 
-@handler("viral_format_cikar", "Viral formatı çıkar (Claude)", on_final_failure=_format_failed)
+@handler("viral_format_cikar", "Viral formatı çıkar (yapay zekâ)", on_final_failure=_format_failed)
 def format_job(ctx: Context) -> dict:
     fid = int(ctx.payload["format_id"])
     with session_scope() as s:
         f = s.get(ViralFormat, fid)
         if f is None:
             raise PermanentError("Format kaydı bulunamadı")
-        model = str(settings_store.get(s, "yapay_zeka.model", "claude-opus-5-5"))
+        ai = ai_settings(s)
         url, note = f.source_url or "", f.user_note or ""
-    _guard()
-    user = f"""A user saved a video they think went viral. Claude cannot watch the video; use only the user's description.
+    user = f"""A user saved a video they think went viral. You cannot watch the video; use only the user's description.
 Link (for reference only, not opened): {url or '(yok)'}
 User's description and why they think it worked:
 {note}
@@ -231,12 +257,10 @@ User's description and why they think it worked:
 Extract the reusable FORMAT (not the specific content) so it can be adapted to a song video built from stock footage \
 and on-screen lyrics. All fields in Turkish. ad: short name. kanca: the hook pattern of the first 1–2 seconds. \
 gorsel_dil: what the visuals look like and how they are cut. neden_tutuyor: why it works. aciklama: one sentence."""
-    ctx.progress(10, "Claude formatı çıkarıyor")
-    parsed, inp, out, served = call_claude(model, "low", "You analyze short-form video formats for a music artist.", user, FormatExtract)
+    parsed, _ = ask(ctx, ai, "You analyze short-form video formats for a music artist.", user, FormatExtract, "low", "viral_format")
     with session_scope() as s:
-        _charge(s, served, inp, out, "viral_format", ctx.job_id)
         f = s.get(ViralFormat, fid)
         f.name = parsed.ad.strip()[:160] or f.name
         f.hook, f.visuals, f.why, f.description = parsed.kanca, parsed.gorsel_dil, parsed.neden_tutuyor, parsed.aciklama
-        f.status, f.origin = "hazir", "claude"
+        f.status, f.origin = "hazir", "yz"
     return {"format": parsed.ad}

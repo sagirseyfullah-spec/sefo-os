@@ -17,7 +17,7 @@ from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
 from ..models import Job, LyricsSync, Song, SongVideo, StylePreset, ViralFormat
-from ..songvideo import lyrics_ass, segment
+from ..songvideo import concepts, lyrics_ass, segment
 from ..songvideo.render import FONTS_DIR, _filter_path
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_access)])
@@ -47,6 +47,8 @@ def _out(v: SongVideo, song: Song | None, s: Session | None = None) -> dict:
         "boyut": (v.output_info or {}).get("boyut"),
     }
     if s is not None:
+        ai = concepts.ai_settings(s)
+        d["fikir_saglayici"] = {"tur": ai["saglayici"], "model": ai["yerel_model"] if ai["saglayici"] == "yerel" else ai["model"]}
         d["fikir_isi"] = _job_out(_job(s, "sarki_fikir", v.id))
         d["uretim_isi"] = _job_out(_job(s, "sarki_videosu_uret", v.id))
     return d
@@ -87,6 +89,7 @@ def segment_suggestions(sid: int, s: Session = Depends(get_session)) -> dict:
         o["sozler"] = [ln.get("metin", "") for ln in segment.lines_in(lines, o["baslangic"], o["bitis"])]
     return {"oneriler": sug, "senkron_var": bool(lines), "sure": float(song.duration or 0),
             "dis_servis_izni": bool(song.external_ai_allowed and not song.is_unreleased),
+            "fikir_saglayici": concepts.ai_settings(s)["saglayici"],
             "sinirlar": {"en_kisa": cfg.get("en_kisa_saniye"), "ideal": [cfg.get("ideal_en_kisa_saniye"), cfg.get("ideal_en_uzun_saniye")],
                          "en_uzun": cfg.get("en_uzun_saniye")}}
 
@@ -184,16 +187,16 @@ class AskIn(BaseModel):
 
 @router.post("/sarki-videolari/{vid}/fikir")
 def ask_ideas(vid: int, body: AskIn, request: Request, s: Session = Depends(get_session)) -> dict:
-    """Claude'dan fikir ister (ücretli: bir çağrı birkaç sent; bütçe limiti işten önce kontrol edilir)."""
+    """Yapay zekâdan fikir ister (yerel: ücretsiz; Claude: birkaç sent, bütçe limiti işten önce kontrol edilir)."""
     v = _get(s, vid)
     song = s.get(Song, v.song_id)
-    if not song.external_ai_allowed or song.is_unreleased:
-        raise HTTPException(409, "Bu şarkı için dış servis (Claude) izni kapalı")
+    if concepts.ai_settings(s)["saglayici"] == "claude" and (not song.external_ai_allowed or song.is_unreleased):
+        raise HTTPException(409, "Bu şarkı için dış servis (Claude) izni kapalı; Ayarlar'dan yerel yapay zekâyı seçebilirsiniz")
     if v.status not in ("taslak", "fikir_hazir", "hazir", "hata", "reddedildi"):
         raise HTTPException(409, "Şu an bir işlem sürüyor")
     j = _job(s, "sarki_fikir", vid)
     if j and j.status in queue.ACTIVE:
-        raise HTTPException(409, "Claude zaten düşünüyor")
+        raise HTTPException(409, "Yapay zekâ zaten düşünüyor")
     if body.mesaj.strip():
         v.chat = [*list(v.chat or []), {"rol": "kullanici", "metin": body.mesaj.strip(), "zaman": datetime.now(timezone.utc).isoformat()}]
     v.status, v.error = "fikir_hazirlaniyor", None
@@ -354,7 +357,7 @@ class FormatIn(BaseModel):
 @router.post("/viral-formatlar")
 def add_format(body: FormatIn, request: Request, s: Session = Depends(get_session)) -> dict:
     if body.claude and len(body.not_.strip()) < 10:
-        raise HTTPException(422, "Claude'un formatı çıkarabilmesi için videoyu birkaç cümleyle anlatın")
+        raise HTTPException(422, "Yapay zekânın formatı çıkarabilmesi için videoyu birkaç cümleyle anlatın")
     if not body.claude and not body.ad.strip():
         raise HTTPException(422, "Format adı gerekli")
     f = ViralFormat(name=body.ad.strip() or "Yeni format", source_url=(body.baglanti or "").strip() or None,

@@ -124,8 +124,12 @@ export default function SongVideoPage() {
       {uJobErr && <div className="card err small">Video üretilemedi: {uJobErr}</div>}
 
       <div className="card">
-        <h2>Claude ile fikir</h2>
-        <p className="muted small">Claude bu kesitin sözlerine, şarkının havasına ve Viral Radar'daki formatlara bakıp fikir önerir. Beğenmediğiniz yeri yazın, düzeltsin. Her soru birkaç sent tutar (bütçe limitine tabidir); şarkının sesi gönderilmez, yalnızca yazı.</p>
+        <h2>Yapay zekâ ile fikir</h2>
+        <p className="muted small">Yapay zekâ bu kesitin sözlerine, şarkının havasına ve Viral Radar'daki formatlara bakıp fikir önerir. Beğenmediğiniz yeri yazın, düzeltsin.{" "}
+          {v.fikir_saglayici?.tur === "claude"
+            ? "Şu an Claude kullanılıyor: hızlı, her soru birkaç sent (bütçe limitine tabi); şarkının sesi gönderilmez, yalnızca yazı."
+            : `Şu an sunucudaki ücretsiz yapay zekâ kullanılıyor (${v.fikir_saglayici?.model ?? "yerel model"}): para tutmaz, veri dışarı çıkmaz; bir yanıt 1–3 dakika sürebilir, ilk seferde model bir kez indirilir.`}
+          {" "}Ayarlar'dan değiştirilebilir.</p>
         {v.sohbet.map((m, i) => (
           <div key={i} className="small" style={{ margin: "6px 0", textAlign: m.rol === "kullanici" ? "right" : "left" }}>
             <span style={{ display: "inline-block", padding: "6px 10px", borderRadius: 10, background: m.rol === "kullanici" ? "#2a3550" : "#262626", maxWidth: "85%" }}>
@@ -133,16 +137,16 @@ export default function SongVideoPage() {
             </span>
           </div>
         ))}
-        <JobBar j={v.fikir_isi} label="Claude" />
+        <JobBar j={v.fikir_isi} label="Yapay zekâ" />
         {fJobErr && <div className="err small">{fJobErr}</div>}
         {(v.hata && !fJobErr) && <div className="err small">{v.hata}</div>}
         {askErr && <div className="err small">{askErr}</div>}
         <div className="row" style={{ marginTop: 8 }}>
           <input className="input" style={{ flex: 1 }} placeholder={v.fikirler.length ? "Ör. 2. fikir güzel ama daha karanlık olsun, kanca soru olsun" : "İsteğe bağlı: aklınızdaki his/fikir"}
             value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy} />
-          <button className="btn primary" disabled={busy} onClick={ask}>{v.fikirler.length ? "Claude'a gönder" : "Fikir öner"}</button>
+          <button className="btn primary" disabled={busy} onClick={ask}>{v.fikirler.length ? "Gönder" : "Fikir öner"}</button>
         </div>
-        {!v.konsept && !v.fikirler.length && <button className="btn" style={{ marginTop: 8 }} onClick={manual}>Claude'suz, fikri kendim yazacağım</button>}
+        {!v.konsept && !v.fikirler.length && <button className="btn" style={{ marginTop: 8 }} onClick={manual}>Fikri kendim yazacağım</button>}
       </div>
 
       {v.fikirler.length > 0 && (

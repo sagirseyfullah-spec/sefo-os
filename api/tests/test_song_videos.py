@@ -15,7 +15,7 @@ from app import settings_store
 from app.db import session_scope
 from app.jobs import worker
 from app.models import CostEntry, StylePreset, SystemSecret, ViralFormat
-from app.songvideo import concepts, lyrics_ass, pixabay, render, segment
+from app.songvideo import concepts, local_llm, lyrics_ass, pixabay, render, segment
 from tests.test_music import c, upload, wav  # noqa: F401
 
 LYRICS = "Gece yarısı sokaklar ıssız\nKalbim seni arıyor hâlâ\nGel bana İstanbul'un ışıkları altında\nGel bana şimdi"
@@ -176,6 +176,11 @@ def small(c):  # noqa: F811
     return c
 
 
+def use_claude():
+    with session_scope() as s:
+        s.execute(text("""UPDATE app_settings SET value='"claude"' WHERE key='yapay_zeka.fikir_saglayici'"""))
+
+
 def fake_ideas(*a, **k):
     calls = fake_ideas.calls
     calls.append(a)
@@ -208,6 +213,7 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
     assert v["durum"] == "taslak"
 
     # Claude fikirleri (taklit) — ücret kaydı ve bütçe
+    use_claude()
     fake_ideas.calls.clear()
     monkeypatch.setattr(concepts, "call_claude", fake_ideas)
     assert c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": ""}).status_code == 200
@@ -216,7 +222,7 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
     v = c.get(f"/api/sarki-videolari/{vid}").json()
     assert v["durum"] == "fikir_hazir" and len(v["fikirler"]) == 3, v
     assert v["fikirler"][0]["kesme_vurus"] in (2, 4) and v["fikirler"][1]["stil_adi"] == "Sade"  # bilinmeyen stil düzeltildi
-    assert v["sohbet"][-1]["rol"] == "claude"
+    assert v["sohbet"][-1]["rol"] == "claude" and v["fikir_saglayici"]["tur"] == "claude"
     model, effort, system, user, schema = fake_ideas.calls[0]
     assert model == "claude-opus-5-5" and "Gel bana" in user or "Kalbim" in user
     assert "Kalın sarı vurgu" in user and "Gece sürüşü" in user  # stil ve format listesi gönderildi
@@ -291,6 +297,7 @@ def test_privacy_and_budget_block_claude(c, wav, monkeypatch):  # noqa: F811
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
     vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
+    use_claude()
     called = []
     monkeypatch.setattr(concepts, "call_claude", lambda *a, **k: called.append(a))
 
@@ -317,6 +324,7 @@ def test_style_preview_and_options(c):  # noqa: F811
 
 
 def test_viral_radar(c, monkeypatch):  # noqa: F811
+    use_claude()
     fm = c.get("/api/viral-formatlar").json()
     assert len(fm) == 8 and all(f["kaynak"] == "hazir" for f in fm)
     r = c.post("/api/viral-formatlar", json={"ad": "Benim formatım", "kanca": "Soru ile başla"})
@@ -331,7 +339,7 @@ def test_viral_radar(c, monkeypatch):  # noqa: F811
     assert f["durum"] == "hazirlaniyor"
     worker.run_one()
     got = [x for x in c.get("/api/viral-formatlar").json() if x["id"] == f["id"]][0]
-    assert got["ad"] == "Ters köşe" and got["kaynak"] == "claude" and got["durum"] == "hazir"
+    assert got["ad"] == "Ters köşe" and got["kaynak"] == "yz" and got["durum"] == "hazir"
     c.patch(f"/api/viral-formatlar/{f['id']}", json={"aktif": False})
     assert [x for x in c.get("/api/viral-formatlar").json() if x["id"] == f["id"]][0]["aktif"] is False
 
@@ -357,3 +365,107 @@ def test_new_presets_reach_existing_installs(c):  # noqa: F811
         settings_store.seed_defaults(s)
         assert s.scalar(select(StylePreset).where(StylePreset.name == "Daktilo")) is None
         assert s.scalar(select(ViralFormat.id).limit(1)) is not None
+
+
+# ---------- yerel (ücretsiz) yapay zekâ: Ollama taklidi ----------
+
+class OllamaResp:
+    def __init__(self, status, lines=None, data=None):
+        self.status_code, self._lines, self._data = status, lines or [], data
+        self.text = "" if status == 200 else json.dumps(data or {})
+
+    def json(self):
+        return self._data
+
+    def iter_lines(self):
+        for ln in self._lines:
+            yield json.dumps(ln).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class FakeOllama:
+    """Ollama'nın HTTP arayüzünü taklit eder: model listesi, model indirme (akış), sohbet (akış)."""
+
+    def __init__(self, answer: str, installed=(), reject_think=False):
+        self.answer, self.installed, self.reject_think = answer, set(installed), reject_think
+        self.posts = []
+
+    def __call__(self):  # requests.Session() yerine
+        return self
+
+    def get(self, url, **kw):
+        return OllamaResp(200, data={"models": [{"name": m, "model": m} for m in self.installed]})
+
+    def post(self, url, json=None, **kw):
+        self.posts.append((url.rsplit("/", 1)[-1], json))
+        if url.endswith("/api/pull"):
+            self.installed.add(json["model"])
+            return OllamaResp(200, [{"status": "pulling", "total": 100, "completed": 50},
+                                    {"status": "pulling", "total": 100, "completed": 100}, {"status": "success"}])
+        if self.reject_think and "think" in json:
+            return OllamaResp(400, data={"error": "model does not support thinking"})
+        half = len(self.answer) // 2
+        return OllamaResp(200, [{"message": {"content": self.answer[:half]}, "done": False},
+                                {"message": {"content": self.answer[half:]}, "done": False},
+                                {"message": {"content": ""}, "done": True, "prompt_eval_count": 900, "eval_count": 400}])
+
+
+def test_inline_schema_has_no_refs():
+    sch = local_llm.inline_schema(concepts.IdeaSet.model_json_schema())
+    assert "$ref" not in json.dumps(sch) and "$defs" not in sch
+    assert sch["properties"]["fikirler"]["items"]["properties"]["kanca_yazisi"]["type"] == "string"
+
+
+def test_local_ideas_are_free_private_and_pull_model(c, wav, monkeypatch):  # noqa: F811
+    """Varsayılan sağlayıcı yerel: ücret yok, bütçe dolu olsa da çalışır, yayınlanmamış şarkıda da çalışır (veri dışarı çıkmaz)."""
+    sid = upload(c, wav).json()["hedef_id"]
+    worker.run_one()
+    c.put(f"/api/sarkilar/{sid}", json={"yayinlanmamis": True})
+    with session_scope() as s:
+        s.execute(text("UPDATE app_settings SET value='0' WHERE key='butce.gunluk_limit_usd'"))
+    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
+    answer = json.dumps({"mesaj": "İki fikir hazırladım.", "fikirler": [
+        {"baslik": "Gece", "format_adi": "Gece sürüşü", "kanca_yazisi": "Gece 3'te bunu dinleyen?", "neden_tutar": "His",
+         "gorsel_tarif": "Yağmur", "arama_kelimeleri": ["rain window"], "kesme_vurus": 4, "stil_adi": "Daktilo"}]}, ensure_ascii=False)
+    fake = FakeOllama(answer, reject_think=True)
+    monkeypatch.setattr(local_llm.requests, "Session", fake)
+    monkeypatch.setattr(concepts, "call_claude", lambda *a, **k: pytest.fail("Claude çağrılmamalı"))
+    v = c.get(f"/api/sarki-videolari/{vid}").json()
+    assert v["fikir_saglayici"] == {"tur": "yerel", "model": "qwen3:8b"}
+    assert c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": "hüzünlü olsun"}).status_code == 200
+    assert worker.run_one() is True
+    v = c.get(f"/api/sarki-videolari/{vid}").json()
+    assert v["durum"] == "fikir_hazir", v
+    assert v["fikirler"][0]["kanca_yazisi"] == "Gece 3'te bunu dinleyen?" and v["fikirler"][0]["stil_adi"] == "Daktilo"
+    assert v["sohbet"][-1] == {**v["sohbet"][-1], "rol": "yerel", "metin": "İki fikir hazırladım."}
+    kinds = [k for k, _ in fake.posts]
+    assert kinds[0] == "pull" and kinds.count("chat") == 2  # model indirildi; "think" reddedilince onsuz tekrar
+    chat_body = [b for k, b in fake.posts if k == "chat"][-1]
+    assert chat_body["model"] == "qwen3:8b" and "hüzünlü olsun" in chat_body["messages"][1]["content"]
+    assert chat_body["format"]["type"] == "object"
+    with session_scope() as s:
+        assert s.scalars(select(CostEntry)).all() == []  # ücret yok
+
+    # İkinci istekte model zaten var: yeniden indirilmez
+    fake.posts.clear()
+    c.post(f"/api/sarki-videolari/{vid}/fikir", json={})
+    worker.run_one()
+    assert [k for k, _ in fake.posts] == ["chat", "chat"]
+
+
+def test_local_bad_answer_is_reported(c, wav, monkeypatch):  # noqa: F811
+    sid = upload(c, wav).json()["hedef_id"]
+    worker.run_one()
+    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
+    monkeypatch.setattr(local_llm.requests, "Session", FakeOllama("bu json değil", installed={"qwen3:8b"}))
+    c.post(f"/api/sarki-videolari/{vid}/fikir", json={})
+    while worker.run_one():
+        pass
+    v = c.get(f"/api/sarki-videolari/{vid}").json()
+    assert v["fikir_isi"]["durum"] == "failed" and "geçerli bir yanıt" in v["fikir_isi"]["hata"]
+    assert v["durum"] == "taslak"

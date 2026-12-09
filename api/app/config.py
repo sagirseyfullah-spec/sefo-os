@@ -22,6 +22,8 @@ class Env(BaseSettings):
     pexels_api_key: str | None = None
     pixabay_api_key: str | None = None
     google_service_account_file: Path | None = None
+    # Sunucudaki ücretsiz yerel yapay zekâ (Ollama). Docker içinde servis adıyla erişilir, dışarıya açık değildir.
+    ollama_url: str = "http://ollama:11434"
 
     # Erişim çerezinin yalnızca HTTPS üzerinden gönderilmesi (sunucuda açık, yerel geliştirmede kapalı).
     cookie_secure: bool = True
