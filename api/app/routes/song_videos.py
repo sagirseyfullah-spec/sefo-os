@@ -608,6 +608,15 @@ def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(ge
     for i in sel:
         if wanted.get("telifsiz", {}).get(i) and not ideas[i].get("arama_kelimeleri"):
             raise HTTPException(422, f"{i + 1}. fikirde en az bir görüntü arama kelimesi olmalı")
+    settings = project.merged(v.content_type or "lyrics", v.settings, cfg)
+    if project.shows_lyrics(settings):
+        # Sözler ancak senkron (satırların zamanı) varsa yazılabilir; yoksa sessizce sözsüz video üretmek yerine durdur.
+        sync = s.get(LyricsSync, v.song_id)
+        if not sync or not sync.lines:
+            raise HTTPException(409, "Bu şarkının sözleri senkronlanmamış, video sözsüz çıkardı. Önce Müzik Kütüphanesi'nde "
+                                     "şarkının sözlerini girip senkronlayın.")
+        if not segment.lines_in(sync.lines, float(v.start), float(v.end)):
+            raise HTTPException(409, "Seçili kesitte söylenen söz yok (ör. müzik girişi). Sözlü bir bölüm seçin.")
     rw = None
     if "runway" in wanted:
         rw = engines.plan_batch(s, float(v.end - v.start), _runway_groups(s, v, ideas, wanted["runway"]))
@@ -615,7 +624,6 @@ def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(ge
             raise HTTPException(409, rw["neden"])
         if body.onaylanan_tutar_usd is None or rw["toplam_usd"] > float(body.onaylanan_tutar_usd) + 0.005:
             raise HTTPException(409, f"Runway tutarı onaylanmadı ya da değişti (yaklaşık {rw['toplam_usd']:.2f} $); özeti yeniden onaylayın")
-    settings = project.merged(v.content_type or "lyrics", v.settings, cfg)
     totals: dict[int, int] = {}
     for c in wanted.values():
         for i, n in c.items():

@@ -155,7 +155,8 @@ def test_runway_batch_end_to_end(small, wav, tmp_path, monkeypatch, fake_runway)
     sid = upload(c, wav).json()["hedef_id"]
     assert worker.run_one() is True
     c.put(f"/api/sarkilar/{sid}/sozler", json={"metin": LYRICS})
-    c.put(f"/api/sarkilar/{sid}/senkron", json=[{"baslangic": 4.0, "bitis": 8.0}, {"baslangic": 8.5, "bitis": 12.0}])
+    assert c.put(f"/api/sarkilar/{sid}/senkron", json=[{"baslangic": 4.0, "bitis": 8.0}, {"baslangic": 8.5, "bitis": 12.0},
+                 {"baslangic": 20.0, "bitis": 25.0}, {"baslangic": 25.5, "bitis": 28.0}]).status_code == 200
     use_claude()
     vid = _project(c, sid, [idea_dict(baslik="Yağmur", sahneler=["Yağmurlu cam, SEFO yok", "Neon sokak"], gecis_olcu=2)])
 
@@ -290,3 +291,18 @@ def test_runway_batch_end_to_end(small, wav, tmp_path, monkeypatch, fake_runway)
     assert all(x["promptImage"] == "https://fake.cdn/img.png" for x in new if x["path"] == "/v1/image_to_video")
     got = c.get(f"/api/uretimler/{r5['uretimler'][0]}").json()
     assert got["durum"] == "hazir" and got["maliyet_usd"] == pytest.approx(0.60)   # kaydedilen: Runway'in gerçekte kestiği (görsel 5 kredi)
+
+
+def test_lyrics_video_needs_sync(small, wav):  # noqa: F811
+    """Sözlü video istenip şarkının senkronu yoksa (ya da kesitte söz yoksa) sessizce sözsüz video üretilmez."""
+    c = small
+    sid = upload(c, wav).json()["hedef_id"]
+    assert worker.run_one() is True
+    c.put(f"/api/sarkilar/{sid}/sozler", json={"metin": LYRICS})
+    vid = _project(c, sid, [idea_dict(baslik="Yağmur")])
+    r = c.post(f"/api/sarki-videolari/{vid}/uret", json={"motor_adetleri": {"telifsiz": {"0": 1}}})
+    assert r.status_code == 409 and "senkron" in r.json()["detail"]
+    assert c.put(f"/api/sarkilar/{sid}/senkron", json=[{"baslangic": 20.0, "bitis": 22.0}, {"baslangic": 22.5, "bitis": 24.0},
+                 {"baslangic": 24.5, "bitis": 26.0}, {"baslangic": 26.5, "bitis": 28.0}]).status_code == 200
+    r = c.post(f"/api/sarki-videolari/{vid}/uret", json={"motor_adetleri": {"telifsiz": {"0": 1}}})   # kesit 4–14 sn: söz yok
+    assert r.status_code == 409 and "söz yok" in r.json()["detail"]

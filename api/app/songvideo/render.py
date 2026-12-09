@@ -363,6 +363,9 @@ def produce_item(ctx: Context) -> dict:
         start, end = float(it.start), float(it.end)
         all_lines = segment.lines_in(sync.lines if sync else [], start, end)
         lines = all_lines if project.shows_lyrics(settings) else []
+        if project.shows_lyrics(settings) and not lines:
+            raise PermanentError("Sözlü video istendi ama bu kesit için senkronlu söz yok; sözsüz video üretilmedi. "
+                                 "Şarkının sözlerini senkronlayın ya da sözlü bir bölüm seçin.")
         plan = dict(it.plan) if it.plan else ensure_plan(s, it, settings, idea)
         style, style_name = resolve_style(s, settings, idea, plan)
         mood, mood_name = resolve_mood(s, settings, idea, plan)
