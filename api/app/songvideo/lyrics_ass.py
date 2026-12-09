@@ -10,11 +10,18 @@ from __future__ import annotations
 import re
 
 # Sunucu imajına kurulu yazı tipleri (api/fonts). Bilinmeyen ad gelirse ilk sıradaki kullanılır.
-INSTALLED_FONTS = ["Poppins", "Anton", "Bebas Neue", "Archivo Black", "DM Serif Display", "Abril Fatface", "Space Mono"]
+INSTALLED_FONTS = ["Poppins", "Anton", "Bebas Neue", "Archivo Black", "DM Serif Display", "Abril Fatface", "Space Mono",
+                   "Unbounded Black", "Dela Gothic One", "Syne ExtraBold"]
+# Tek kalınlıkta, zaten çok kalın yazı tipleri: üstüne yapay kalınlık eklenmez (harfler dolup okunmaz olmasın).
+HEAVY_ONLY = {"Unbounded Black", "Dela Gothic One", "Syne ExtraBold"}
 # Yazı tiplerinin ortalama harf genişliği (em oranı; Türkçe örnek metinle yazı tipi dosyalarından ölçüldü).
 # Satır bölmede kullanılır: geniş yazı tiplerinde (ör. Space Mono) satır güvenli alana sığacak kadar kısa tutulur.
 FONT_WIDTH = {"Poppins": 0.537, "Anton": 0.409, "Bebas Neue": 0.338, "Archivo Black": 0.589, "DM Serif Display": 0.475,
-              "Abril Fatface": 0.496, "Space Mono": 0.612}
+              "Abril Fatface": 0.496, "Space Mono": 0.612, "Unbounded Black": 0.675, "Dela Gothic One": 0.616,
+              "Syne ExtraBold": 0.95}
+# Büyük harfle yazınca genişlik kaç kat artar (yazı tipi dosyalarından ölçüldü; ör. Dela Gothic'te büyük harfler çok geniş).
+FONT_UPPER = {"Poppins": 1.10, "Anton": 1.03, "Bebas Neue": 1.0, "Archivo Black": 1.23, "DM Serif Display": 1.19,
+              "Abril Fatface": 1.25, "Space Mono": 1.0, "Unbounded Black": 1.19, "Dela Gothic One": 1.37, "Syne ExtraBold": 1.27}
 ANIMATIONS = ["yok", "belirme", "buyume", "karaoke", "kelime"]
 POSITIONS = ["alt", "orta", "ust", "otomatik"]
 
@@ -54,27 +61,53 @@ def escape(s: str) -> str:
     return s.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+def _pack(words: list[str], limit: int) -> list[int]:
+    """Açgözlü doldurma: satır 'limit' harfi aşacaksa alt satıra geç. Kırılma indeksleri."""
+    breaks, cur = [], 0
+    for i, w in enumerate(words):
+        add = len(w) if cur == 0 else cur + 1 + len(w)
+        if cur and add > limit:
+            breaks.append(i)
+            cur = len(w)
+        else:
+            cur = add
+    return breaks
+
+
 def wrap(words: list[str], max_chars: int) -> list[int]:
-    """Satırı bölmek gereken kelime indeksleri (o kelimeden önce alt satıra geç). En fazla 2–3 satır, dengeli."""
+    """Satırı bölmek gereken kelime indeksleri (o kelimeden önce alt satıra geç).
+    Hiçbir satır max_chars'ı aşmaz (tek kelime daha uzun değilse); satır sayısı en az, satırlar olabildiğince eşit."""
     text_len = len(" ".join(words))
     if text_len <= max_chars or len(words) < 2:
         return []
-    parts = max(2, -(-text_len // max_chars))
-    target = text_len / parts
-    breaks, acc = [], 0
-    for i, w in enumerate(words[:-1]):
-        acc += len(w) + 1
-        if acc >= target * (len(breaks) + 1) and len(breaks) < parts - 1:
-            breaks.append(i + 1)
-    return breaks
+    n = len(_pack(words, max_chars))
+    lo, hi = max(len(w) for w in words), max(max_chars, max(len(w) for w in words))
+    while lo < hi:   # aynı satır sayısını veren en kısa satır sınırı = en dengeli bölme
+        mid = (lo + hi) // 2
+        if len(_pack(words, mid)) <= n:
+            hi = mid
+        else:
+            lo = mid + 1
+    return _pack(words, lo)
+
+
+def side_margins(safe: dict) -> tuple[float, float]:
+    """Sol/sağ boşluk (%). Tam ortada: ikisi de büyüğü kadar (yazı ekranın ortasında, sağ düğmelerin altına girmez)."""
+    sl, sr = float(safe.get("sol_yuzde", 6)), float(safe.get("sag_yuzde", 14))
+    if safe.get("yazi_tam_ortada", True):
+        m = max(sl, sr)
+        return m, m
+    return sl, sr
 
 
 def fit_chars(p: dict, w: int, h: int, safe: dict, max_chars: int) -> int:
     """Güvenli alanın genişliğine sığan en fazla harf sayısı (ayardaki sınırdan büyük olamaz)."""
     size = max(10, int(round(h * float(p["boyut_yuzde"]) / 100)))
     pad = size * 0.22 * 2 if p.get("kutu") else float(p.get("kontur", 0)) * size / 5
-    avail = w * (1 - (float(safe.get("sol_yuzde", 6)) + float(safe.get("sag_yuzde", 14))) / 100) - pad
-    ratio = FONT_WIDTH.get(font_name(p.get("yazi_tipi")), 0.55) * (1.12 if p.get("buyuk_harf") else 1.0)
+    sl, sr = side_margins(safe)
+    avail = w * (1 - (sl + sr) / 100) - pad
+    fn = font_name(p.get("yazi_tipi"))
+    ratio = FONT_WIDTH.get(fn, 0.55) * (FONT_UPPER.get(fn, 1.2) if p.get("buyuk_harf") else 1.0)
     per = size * ratio + float(p.get("harf_araligi", 0))
     return max(6, min(int(max_chars), int(avail / max(1.0, per) * 0.95)))
 
@@ -90,7 +123,7 @@ def ts(t: float) -> str:
 
 def _style_line(name: str, p: dict, w: int, h: int, safe: dict, primary: str, secondary: str) -> tuple[str, int, int]:
     size = max(10, int(round(h * float(p["boyut_yuzde"]) / 100)))
-    bold = -1 if int(p.get("kalinlik", 700)) >= 600 else 0
+    bold = -1 if int(p.get("kalinlik", 700)) >= 600 and font_name(p.get("yazi_tipi")) not in HEAVY_ONLY else 0
     italic = -1 if p.get("italik") else 0
     box = bool(p.get("kutu"))
     outline = float(p.get("kontur", 0)) * size / 10
@@ -104,8 +137,9 @@ def _style_line(name: str, p: dict, w: int, h: int, safe: dict, primary: str, se
     pos = p.get("konum", "otomatik")
     # Kutunun iç boşluğu ve kontur yazının dışına taşar: güvenli alanın içinde kalsın diye kenar boşluğuna eklenir.
     pad = int(round(outline + (0 if box else shadow)))
-    ml = int(w * float(safe.get("sol_yuzde", 6)) / 100) + pad
-    mr = int(w * float(safe.get("sag_yuzde", 14)) / 100) + pad
+    sl, sr = side_margins(safe)
+    ml = int(w * sl / 100) + pad
+    mr = int(w * sr / 100) + pad
     if pos == "ust":
         align, mv = 8, int(h * float(safe.get("ust_yuzde", 12)) / 100) + pad
     elif pos == "orta":

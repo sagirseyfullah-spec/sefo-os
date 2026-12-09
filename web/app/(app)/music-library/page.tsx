@@ -9,7 +9,10 @@ import { usePoll } from "@/lib/usePoll";
 type Song = {
   id: number; baslik: string; dosya_adi: string; durum: string; sure: number | null; bpm: number | null;
   ton: string | null; yayinlanmamis: boolean; yukleyen: string | null; tarih: string | null;
+  soz?: { durum: "yok" | "senkron_yok" | "eski" | "kontrol" | "hazir"; yazi: string; kontrol: number[] };
 };
+
+const SOZ_RENK: Record<string, string> = { hazir: "var(--ok)", kontrol: "var(--warn)", senkron_yok: "var(--warn)", eski: "var(--warn)", yok: "var(--muted)" };
 
 const STATUS: Record<string, string> = { hazirlaniyor: "Analiz ediliyor", hazir: "Hazır", hata: "Hata" };
 
@@ -41,6 +44,10 @@ export default function MusicLibrary() {
               {fmtDur(s.sure)} · {s.bpm ? `${Math.round(s.bpm)} BPM` : "BPM —"} · {s.ton ?? "ton —"}
               {s.yayinlanmamis ? " · yayınlanmamış" : ""}{s.yukleyen ? ` · ${s.yukleyen}` : ""} · {fmtDate(s.tarih)}
             </div>
+            {s.soz && (
+              <div className="small" style={{ color: SOZ_RENK[s.soz.durum] ?? "var(--muted)" }}>
+                {s.soz.durum === "hazir" ? "● " : s.soz.durum === "yok" ? "○ " : "◐ "}{s.soz.yazi}
+              </div>)}
           </Link>
         ))}
       </div>

@@ -33,6 +33,7 @@ settings:
       alt_yuzde: {value: 22, label: "Altta boş bırakılacak alan (%)"}
       sag_yuzde: {value: 14, label: "Sağda boş bırakılacak alan (%) — beğen/yorum düğmeleri"}
       sol_yuzde: {value: 6, label: "Solda boş bırakılacak alan (%)"}
+      yazi_tam_ortada: {value: true, label: "Yazılar ekranın tam ortasında dursun (iki yana eşit boşluk; sağdaki düğmelerin altına yine girmez). Kapalıysa güvenli alanın ortasına konur"}
 
   render:
     label: "Video çıktısı"
@@ -123,6 +124,12 @@ settings:
       sozleri_ipucu_olarak_ver: {value: true, label: "Resmi sözleri tanımaya ipucu olarak ver"}
       sessizlik_filtresi: {value: true, label: "Sessiz/enstrümantal kısımları atla"}
       islemci_cekirdek: {value: 0, label: "Kullanılacak işlemci çekirdeği (0 = otomatik)"}
+      ikinci_gecis: {value: true, label: "Şüpheli satırlar otomatik yeniden dinlensin (o bölüm kesilip satırın sözleri ipucu verilerek; düzelirse kullanılır)"}
+      satir_kontrol_esigi: {value: 0.5, label: "Bir satırın kelimelerinin bu orandan azı sesle kesin eşleştiyse satır 'şüpheli' sayılır (0–1)"}
+      ikinci_gecis_pay_saniye: {value: 1.5, label: "Yeniden dinlemede satırın önüne/arkasına eklenen pay (saniye)"}
+      ikinci_gecis_bosluk_saniye: {value: 6, label: "İlk dinlemede bu kadar saniye hiç söz duyulmayan yerler de yeniden dinlensin (yüksek müzik altında kalan vokal için)"}
+      ikinci_gecis_azami_saniye: {value: 90, label: "Yeniden dinlenen bir bölüm en fazla kaç saniye olsun"}
+      ikinci_gecis_azami_bolum: {value: 12, label: "Yeniden dinlenecek en fazla bölüm sayısı (süreyi sınırlar)"}
 
   sarki_videosu:
     label: "Şarkı videoları (Yol 2)"

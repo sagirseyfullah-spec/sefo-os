@@ -134,11 +134,12 @@ def assemble(shots: list[dict], audio: Path, a_start: float, length: float, ass_
             d, xf, k = loop
             args += ["-ss", f"{sh['baslangic']:.3f}", "-t", f"{d + 0.1:.3f}", "-i", str(sh["klip"]["yol"])]
             labels = "".join(f"[c{i}_{j}]" for j in range(k))
-            chain = [f"[{i}:v]{base},trim=duration={d:.3f},setpts=PTS-STARTPTS,split={k}{labels}"]
+            # fps yeniden: bazı FFmpeg sürümleri setpts sonrası kare hızını "bilinmiyor" (1/0) yapar; xfade sabit hız ister.
+            chain = [f"[{i}:v]{base},trim=duration={d:.3f},setpts=PTS-STARTPTS,fps={fps},settb=1/{fps},split={k}{labels}"]
             prev = f"c{i}_0"
             for j in range(1, k):
                 nxt = f"x{i}_{j}"
-                chain.append(f"[{prev}][c{i}_{j}]xfade=transition=fade:duration={xf:.3f}:offset={j * (d - xf):.3f}[{nxt}]")
+                chain.append(f"[{prev}][c{i}_{j}]xfade=transition=fade:duration={xf:.3f}:offset={j * (d - xf):.3f},fps={fps}[{nxt}]")
                 prev = nxt
             mv = fx.motion(move, sh["sure"], w, h, fps, i)
             chain.append(f"[{prev}]trim=duration={sh['sure']:.3f},setpts=PTS-STARTPTS{',' + mv if mv else ''}[v{i}]")

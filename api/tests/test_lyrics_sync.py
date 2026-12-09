@@ -126,7 +126,7 @@ def test_sync_flow_manual_and_auto(c, wav, monkeypatch):  # noqa: F811
         ctx.progress(50, "test")
         return (words_at("gece yarisi sokaklar issiz kalbim seni ariyor hala", 8.0)
                 + words_at("gel bana istanbulun isiklari altinda gel bana", 30.0)
-                + words_at("gel bana istanbulun isiklari altinda gel bana", 50.0)), "test-modeli"
+                + words_at("gel bana istanbulun isiklari altinda gel bana", 50.0)), "test-modeli", None
 
     monkeypatch.setattr(sync_job, "_transcribe", fake)
     r = c.post(f"/api/sarkilar/{sid}/senkron/otomatik")
@@ -182,3 +182,39 @@ def test_sync_model_failure_is_reported(c, wav, monkeypatch):  # noqa: F811
     assert st["satirlar"] == []
     with session_scope() as s:
         assert s.get(Song, sid).status == "hazir"  # şarkının kendisi bozulmaz
+
+
+def test_second_pass_fixes_weak_lines_and_list_status(c, wav, monkeypatch):  # noqa: F811
+    """İlk dinlemede ikinci nakarat kaçırılır → o satırlar şüpheli; bölüm yeniden dinlenip düzeltilir. Listede renkli durum."""
+    sid = _ready_song(c, wav)
+    assert c.get("/api/sarkilar").json()[0]["soz"]["durum"] == "yok"
+    c.put(f"/api/sarkilar/{sid}/sozler", json={"metin": LYRICS})
+    assert c.get("/api/sarkilar").json()[0]["soz"]["durum"] == "senkron_yok"
+
+    def first(audio, cfg, prompt, duration, ctx):   # 2. nakarat hiç duyulmadı
+        return (words_at("gece yarisi sokaklar issiz kalbim seni ariyor hala", 8.0)
+                + words_at("gel bana istanbulun isiklari altinda gel bana", 30.0)), "test-modeli", None
+    windows = []
+
+    def window(model, audio, a, b, hint, cfg):
+        windows.append((round(a, 1), round(b, 1), hint))
+        return words_at("gel bana istanbulun isiklari altinda gel bana", 50.0) if a <= 50 <= b else []
+    monkeypatch.setattr(sync_job, "_transcribe", first)
+    monkeypatch.setattr(sync_job, "_transcribe_window", window)
+    c.post(f"/api/sarkilar/{sid}/senkron/otomatik")
+    assert worker.run_one() is True
+    st = c.get(f"/api/sarkilar/{sid}/senkron").json()
+    res = st["is"]["sonuc"]
+    assert windows and "Gel bana" in windows[0][2]
+    assert res["ilk_eslesme_orani"] < 1.0 and res["eslesme_orani"] == 1.0 and res["duzelen_satir"] == 2, res
+    assert res["kontrol_edilecek_satirlar"] == [] and st["satirlar"][4]["baslangic"] == pytest.approx(50.0)
+    assert st["durum"]["durum"] == "hazir" and c.get("/api/sarkilar").json()[0]["soz"]["durum"] == "hazir"
+
+    # Yeniden dinleme de bulamazsa: ilk sonuç kalır, şüpheli satırlar işaretlenir (tekrarlanan nakaratta hangisinin duyulduğu belirsiz).
+    monkeypatch.setattr(sync_job, "_transcribe_window", lambda *a, **k: [])
+    c.post(f"/api/sarkilar/{sid}/senkron/otomatik")
+    assert worker.run_one() is True
+    st = c.get(f"/api/sarkilar/{sid}/senkron").json()
+    assert st["is"]["sonuc"]["kontrol_edilecek_satirlar"] == [3, 4]
+    assert st["durum"]["durum"] == "kontrol" and st["durum"]["kontrol"] == [3, 4]
+    assert "2 satıra" in c.get("/api/sarkilar").json()[0]["soz"]["yazi"]

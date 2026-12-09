@@ -92,6 +92,14 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Sözlü video: senkron yoksa / kesitte söz yoksa üretim başlamaz (önceden sessizce sözsüz çıkıyordu).
 - 78 test geçti. Gerçek Runway ile döngü sonucu henüz görülmedi.
 
+## Söz ortalama, yeni yazı tipleri, söz durumu, ikinci dinleme (2026-12-09, sunucuya henüz kurulmadı)
+- Runway döngü hatası ("constant frame rate 1/0"): döngü zincirinde kare hızı ve zaman tabanı sabitlendi. Başarısız iş "Tekrar dene" ile indirilmiş sahneyi yeniden kullanır, yeni ücret çıkmaz.
+- Sözler tam ortada: iki yan boşluk eşitlendi (Ayarlar → güvenli alan → "yazı tam ortada"). Satır kırma, sınırı aşmayacak şekilde yeniden yazıldı; büyük harfte genişleyen yazı tipleri için ayrı katsayı var. Gerçek libass çizimiyle 21 test: her satırın ortası ±3 px.
+- Yeni ücretsiz yazı tipleri (OFL lisanslı): Unbounded Black, Dela Gothic One, Syne ExtraBold. Archivo Black ve Anton zaten vardı.
+- Music Library'de her şarkının söz durumu görünür: yeşil "Sözler hazır", sarı "senkron yok / eski / X satıra göz atın", gri "Söz yok".
+- Otomatik senkron ikinci dinleme yapar: şüpheli satırların bölgesini ve hiç söz duyulmayan uzun boşlukları, beklenen sözleri ipucu vererek yeniden dinler. Sonuç yalnız eşleşme artarsa alınır. Hâlâ şüpheli kalan satırlar senkron tablosunda sarı işaretlenir. Ayarlar: soz_senkron → ikinci geçiş.
+- Fikir üretimi yavaşlığı: kullanıcıdan karar bekleniyor (yerel model + ucuz parlatma vs. yalnız Haiku).
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.
@@ -100,7 +108,7 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
    - `sefo-drive` servis hesabı ve JSON anahtarı.
    - Anahtarı Medya Arşivi'ne yükleme.
    - Klasörü servis hesabıyla "Görüntüleyen" olarak paylaşma ve bağlantısını eklemek.
-4. Otomatik söz senkronu sunucuda bir kez başarısız olmuştu; tekrar denenip hata görüntüsü alınacak.
+4. Otomatik söz senkronu: av sürümü sabitlendi ve ikinci dinleme eklendi; sunucuda gerçek şarkıyla denenecek.
 5. Instagram deneme reels otomatik gönderimi: Meta geliştirici uygulaması ve profesyonel hesap gerekiyor, kullanıcıyla kurulacak.
 6. TikTok: taslak ya da indirme. Onaysız uygulamalar yalnızca gizli paylaşım yapabiliyor.
 7. Yol 2'yi sonra otomatiğe almak (günlük sınır ve bütçeyle). Şimdilik yalnız kullanıcı başlatıyor.

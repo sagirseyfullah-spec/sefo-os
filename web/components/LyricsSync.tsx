@@ -8,7 +8,8 @@ type Line = { metin: string; baslangic: number; bitis: number; kelimeler: Word[]
 type Job = { id: number; durum: string; ilerleme: number; mesaj: string | null; hata: string | null;
              sonuc: { eslesme_orani?: number; uyarilar?: string[]; elle_duzeltme_korundu?: boolean } | null };
 type Sync = { satir_sayisi: number; satirlar: Line[]; kaynak: "yz" | "elle" | null; guncel: boolean; yz_var: boolean;
-              eslesme_orani: number | null; model: string | null; guncelleyen: string | null; is: Job | null };
+              eslesme_orani: number | null; model: string | null; guncelleyen: string | null; is: Job | null;
+              durum?: { durum: string; yazi: string; kontrol: number[] } };
 type Edit = { baslangic: number; bitis: number | null; degisti: boolean };
 
 const active = (j: Job | null) => !!j && ["queued", "running"].includes(j.durum);
@@ -101,6 +102,8 @@ export default function LyricsSync({ songId, lyrics, lyricsDirty, audio, pos, du
         </div>
       )}
       {job?.durum === "failed" && <div className="err small">Otomatik senkron başarısız: {job.hata?.split("\n")[0]}</div>}
+      {st.durum?.durum === "kontrol" && (
+        <div className="small" style={{ color: "var(--warn)" }}>{st.durum.yazi} Sarı işaretli satırları dinleyip gerekirse düzeltin.</div>)}
       {lastWarn.length > 0 && <div className="small" style={{ color: "var(--warn)" }}>{lastWarn.join(" ")}</div>}
       {job?.durum === "succeeded" && job.sonuc?.elle_duzeltme_korundu && st.kaynak === "elle" && (
         <div className="small muted">Yeni otomatik sonuç hazır; elle düzeltmeniz korundu. İsterseniz “Otomatiğe dön” ile geçebilirsiniz.</div>)}
@@ -151,8 +154,10 @@ export default function LyricsSync({ songId, lyrics, lyricsDirty, audio, pos, du
                 {lines.map((l, i) => {
                   const e = edits[i] ?? { baslangic: l.baslangic, bitis: l.bitis, degisti: false };
                   const unsure = l.kelimeler.filter((w) => !w.kesin).length;
+                  const check = st.durum?.kontrol.includes(i + 1);
                   return (
-                    <tr key={i} style={{ background: i === cur ? "var(--surface-2)" : undefined }}>
+                    <tr key={i} style={{ background: i === cur ? "var(--surface-2)" : undefined,
+                                         boxShadow: check ? "inset 3px 0 0 var(--warn)" : undefined }}>
                       <td className="row" style={{ flexWrap: "nowrap" }}>
                         <button className="btn" title="0,1 sn erken" onClick={() => nudge(i, e.baslangic - 0.1)}>−</button>
                         <input className="input" type="number" step="0.1" style={{ width: 80 }} value={e.baslangic}
@@ -160,7 +165,7 @@ export default function LyricsSync({ songId, lyrics, lyricsDirty, audio, pos, du
                         <button className="btn" title="0,1 sn geç" onClick={() => nudge(i, e.baslangic + 0.1)}>+</button>
                       </td>
                       <td>{l.metin}
-                        {st.kaynak === "yz" && unsure > 0 && <div className="small" style={{ color: "var(--warn)" }}>{unsure} kelimenin zamanı tahmini</div>}
+                        {st.kaynak === "yz" && unsure > 0 && <div className="small" style={{ color: "var(--warn)" }}>{check ? "Kontrol edin — " : ""}{unsure} kelimenin zamanı tahmini</div>}
                       </td>
                       <td><button className="btn" title="Bu satırdan çal" onClick={() => play(e.baslangic - 0.5)}>▶</button></td>
                     </tr>

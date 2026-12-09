@@ -8,12 +8,13 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from .. import settings_store
 from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
 from ..lyrics.align import manual_lines, parse_lines
-from ..lyrics.sync_job import text_sha
+from ..lyrics.sync_job import status as sync_status, text_sha
 from ..models import Job, Lyrics, LyricsSync, Song, SongSection
 
 router = APIRouter(prefix="/api/sarkilar", dependencies=[Depends(require_access)])
@@ -43,7 +44,12 @@ def list_songs(q: str | None = None, s: Session = Depends(get_session)) -> list[
     stmt = select(Song).order_by(Song.title)
     if q:
         stmt = stmt.where(Song.title.ilike(f"%{q}%"))
-    return [_summary(x) for x in s.scalars(stmt)]
+    songs = list(s.scalars(stmt))
+    ids = [x.id for x in songs]
+    texts = dict(s.execute(select(Lyrics.song_id, Lyrics.text).where(Lyrics.song_id.in_(ids))).all()) if ids else {}
+    syncs = {r.song_id: r for r in s.scalars(select(LyricsSync).where(LyricsSync.song_id.in_(ids)))} if ids else {}
+    thr = float(settings_store.get(s, "soz_senkron.satir_kontrol_esigi", 0.5))
+    return [_summary(x) | {"soz": sync_status(texts.get(x.id, ""), syncs.get(x.id), thr)} for x in songs]
 
 
 def _get(s: Session, sid: int) -> Song:
@@ -213,6 +219,7 @@ def get_sync(sid: int, s: Session = Depends(get_session)) -> dict:
         "eslesme_orani": row.match_ratio if row else None,
         "model": row.model if row else None,
         "guncelleyen": row.updated_by if row else None,
+        "durum": sync_status(text, row, float(settings_store.get(s, "soz_senkron.satir_kontrol_esigi", 0.5))),
         "is": _job_dict(_latest_job(s, sid, "soz_senkron")),
     }
 
