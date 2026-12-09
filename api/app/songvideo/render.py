@@ -19,7 +19,7 @@ from ..media import _run_ffmpeg
 from ..jobs import queue
 from ..lyrics.sync_job import text_sha
 from ..models import Lyrics, LyricsSync, ProductionItem, Song, StylePreset
-from . import ai_footage, concepts, engines, fx, lyrics_ass, pixabay, project, qc, segment, variety, waveform
+from . import ai_archive, ai_footage, concepts, engines, fx, lyrics_ass, pixabay, project, qc, segment, variety, waveform
 
 FONTS_DIR = Path(__file__).resolve().parents[2] / "fonts"
 
@@ -224,6 +224,15 @@ def _ids(footage: list | None) -> set[str]:
     return {str(x["id"]) for x in (footage or []) if x.get("id")}
 
 
+def _ids_all(s, it, iid: int) -> set[str]:
+    """Bu projedeki diğer videoların ve bu videonun önceki denemelerinin görüntü kimlikleri."""
+    out = {str(x) for x in (it.qc or {}).get("onceki_goruntuler") or []}
+    if it.project_id:
+        for f in s.scalars(select(ProductionItem.footage).where(ProductionItem.project_id == it.project_id, ProductionItem.id != iid)):
+            out |= _ids(f)
+    return out
+
+
 def _pixabay_ids(ids) -> set[int]:
     return {int(x) for x in ids if str(x).isdigit()}
 
@@ -380,6 +389,7 @@ def produce_item(ctx: Context) -> dict:
             for f in s.scalars(select(ProductionItem.footage).where(ProductionItem.project_id == it.project_id, ProductionItem.id != iid)):
                 used |= _pixabay_ids(_ids(f))
         engine, batch_id, ai = it.engine or "telifsiz", it.batch_id, (dict(it.ai) if it.ai else None)
+        used_rw = {x[3:] for x in _ids_all(s, it, iid) if x.startswith("rw:")}
         rwcfg = engines.runway_cfg(s)
         if engine == "runway":
             if not ai:
@@ -392,7 +402,7 @@ def produce_item(ctx: Context) -> dict:
                                        batch_id=batch_id, exclude_id=iid)
                 if reason:
                     raise costs.BudgetExceeded(reason + " — harcama yapılmadı")
-        elif engine != "telifsiz":
+        elif engine not in ("telifsiz", "arsiv"):
             raise PermanentError(f"{engines.ENGINES.get(engine, engine)} şu an kullanılamıyor")
     if not audio.exists():
         raise PermanentError("Şarkının orijinal dosyası bulunamadı")
@@ -404,6 +414,9 @@ def produce_item(ctx: Context) -> dict:
     bars = [t - start for t in waveform.bars_in(grid["olculer"], start, end)]
     bar_len = 60.0 / float(grid.get("bpm") or bpm or 100.0) * int(cfg.get("olcu_vurus", 4))
     n_bars = project.bars_per_shot(settings, idea)
+    looped = (engine == "runway" and (ai or {}).get("bicim") == "dongu") or engine == "arsiv"
+    if looped:
+        n_bars = 0   # Lyrics + Runway: tek kısa ham video kesit boyunca döngüye alınır (Runway'de ek üretim yok)
     cuts = cut_points_bars(bars, length, n_bars, float(cfg.get("en_kisa_plan_saniye", 0.8)), bar_len)
 
     if engine == "runway":
@@ -415,6 +428,15 @@ def produce_item(ctx: Context) -> dict:
             return {"bekliyor": "runway"}
         cc = ai_cuts(bars, length, clips)
         shots = [{"klip": c, "baslangic": 0.0, "sure": round(b - a, 3)} for c, a, b in zip(clips, cc, cc[1:])]
+    elif engine == "arsiv":
+        pick = ai_archive.pick(idea, used_rw, iid)
+        if pick is None:
+            raise PermanentError("Runway arşivinde görüntü yok")
+        info = qc.probe(ai_archive.path(pick["id"]))
+        clips = [{"id": f"rw:{pick['id']}", "yol": str(ai_archive.path(pick["id"])), "sure": float(info["sure"] or 5),
+                  "genislik": info.get("genislik"), "yukseklik": info.get("yukseklik"), "kaynak": "Runway arşivi",
+                  "kullanici": pick.get("model") or "", "sayfa": "", "arama": (pick.get("istem") or "")[:120]}]
+        shots = [{"klip": clips[0], "baslangic": 0.0, "sure": round(length, 3)}]
     else:
         keywords = [k for k in idea.get("arama_kelimeleri", []) if k.strip()] or ["city lights night"]
         args = (keywords, bool(cfg.get("insan_olabilir", True)), int(cfg.get("arama_basina_sonuc", 20)),
@@ -429,7 +451,8 @@ def produce_item(ctx: Context) -> dict:
         shots = plan_shots(cuts, clips)
     if n_bars == 0:
         shots = [{"klip": clips[0], "baslangic": 0.3 if clips[0]["sure"] >= length + 0.6 else 0.0, "sure": round(length, 3)}]
-        lp = loop_plan(float(clips[0]["sure"]) - shots[0]["baslangic"], length)
+        lp = loop_plan(float(clips[0]["sure"]) - shots[0]["baslangic"], length,
+                       float((rwcfg if engine != "telifsiz" else {}).get("dongu_gecis_saniye", 1.0)))
         if lp[2] > 1:
             shots[0]["dongu"] = lp
 
@@ -465,7 +488,7 @@ def produce_item(ctx: Context) -> dict:
                 "olcu_basi": n_bars, "dongu": bool(shots[0].get("dongu")) if shots else False,
                 "stil": style_name, "renk": mood_name, "efekt": effect_name, "hareket": move_name,
                 "soz_satiri": len(lines), "kanca": bool(hook), "arac": engine,
-                **({"model": ai.get("model"), "sahne": len(clips)} if engine == "runway" else {})}
+                **({"model": ai.get("model"), "sahne": len(clips), "ham_dongu": looped} if engine == "runway" else {})}
         history = list((it.qc or {}).get("gecmis") or [])
         if not result["gecti"]:
             qcfg = settings_store.get_section(s, "kalite_kontrol")
@@ -474,7 +497,7 @@ def produce_item(ctx: Context) -> dict:
             if regen and engine == "runway":
                 # Yapay zekâ videosunu yeniden üretmek yeniden ücret demek: yalnızca ayarda açıksa ve limite sığıyorsa.
                 cur = dict(it.ai or {})
-                extra = engines.estimate(cur["model"], length, n_bars == 0, rwcfg)["usd"]
+                extra = engines.estimate(cur["model"], length, cur.get("bicim") or n_bars == 0, rwcfg)["usd"]
                 regen = bool(rwcfg.get("kalite_kontrol_yenilesin", False)) and \
                     engines.check(s, extra, batch_id=batch_id, exclude_id=iid) is None
                 if regen:

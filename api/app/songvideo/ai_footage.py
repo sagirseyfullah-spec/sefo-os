@@ -18,7 +18,7 @@ from .. import costs, storage
 from ..db import session_scope
 from ..jobs.handlers import Context, PermanentError, handler
 from ..models import ProductionItem
-from . import engines, qc, runway
+from . import ai_archive, engines, qc, runway
 
 log = logging.getLogger("sefo.runway")
 OPEN = ("PENDING", "THROTTLED", "RUNNING", None)
@@ -79,6 +79,22 @@ def _start(iid: int, ai: dict, k: int, kind: str, batch_id: int | None, cfg: dic
     _save(iid, ai)   # görev numarası hemen kalıcı: işçi çökse de aynı görev ikinci kez başlatılmaz
 
 
+def _archive(iid: int, ai: dict, t: dict, dest: Path) -> None:
+    """Ham görüntüyü (yazısız, müziksiz) kalıcı arşive kopyalar; arşivleme hatası üretimi durdurmaz."""
+    try:
+        with session_scope() as s:
+            it = s.get(ProductionItem, iid)
+            idea = dict(it.idea or {}) if it else {}
+            song_id = it.song_id if it else None
+        k = t["sahne"]
+        ai_archive.add(dest, t["id"], {
+            "istem": (ai.get("istemler") or [""])[min(k, len(ai.get("istemler") or [""]) - 1)],
+            "model": ai.get("model"), "saniye": (ai.get("sahneler") or [None])[min(k, len(ai.get("sahneler") or [None]) - 1)],
+            "sarki_id": song_id, "uretim_id": iid, "fikir": idea.get("baslik", "")})
+    except Exception:   # noqa: BLE001
+        log.exception("Runway görüntüsü arşivlenemedi")
+
+
 def _poll(iid: int, ai: dict, t: dict, batch_id: int | None, cfg: dict) -> None:
     r = runway.task(t["id"])
     t["durum"] = r["durum"]
@@ -95,6 +111,8 @@ def _poll(iid: int, ai: dict, t: dict, batch_id: int | None, cfg: dict) -> None:
                 dest = storage.ai_scene_dir(iid) / f"sahne_{t['sahne'] + 1}_{t['id'][:8]}.mp4"
                 runway.download(r["cikti"][0], dest)
                 t["yol"] = str(dest)
+                if cfg.get("arsivle", True):
+                    _archive(iid, ai, t, dest)
         else:
             t["hata"] = (r.get("hata") or r["durum"])[:300] + (f" [{r['hata_kodu']}]" if r.get("hata_kodu") else "")
         _record_cost(iid, ai, t, batch_id, cfg)

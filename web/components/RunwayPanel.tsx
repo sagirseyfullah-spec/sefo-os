@@ -71,6 +71,33 @@ export default function RunwayPanel({ onPricesChanged }: { onPricesChanged: () =
           </table>
         </div>
       )}
+      <RunwayArchive />
     </div>
+  );
+}
+
+type ArcItem = { id: string; tarih: string | null; istem: string | null; model: string | null; saniye: number | null; fikir: string | null };
+
+function RunwayArchive() {
+  const [a, setA] = useState<{ adet: number; toplam_mb: number; ogeler: ArcItem[] } | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (open && !a) api<{ adet: number; toplam_mb: number; ogeler: ArcItem[] }>("/runway/arsiv").then(setA).catch(() => {}); }, [open, a]);
+  return (
+    <details style={{ marginTop: 12 }} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary style={{ cursor: "pointer" }}><strong>Ham görüntü arşivi</strong> <span className="muted small">— Runway&apos;den gelen yazısız, müziksiz videolar</span></summary>
+      <p className="muted small">Bu görüntüler yeni videolarda “Runway arşivi” seçeneğiyle ücretsiz tekrar kullanılabilir. Videolar silinse de arşiv kalır.</p>
+      {!a && open && <p className="muted small">Yükleniyor…</p>}
+      {a && !a.adet && <p className="muted small">Arşiv henüz boş.</p>}
+      {a && a.adet > 0 && <p className="small">{a.adet} görüntü · {a.toplam_mb} MB</p>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 8 }}>
+        {a?.ogeler.map((x) => (
+          <div key={x.id} className="small">
+            <video src={`/api/runway/arsiv/${x.id}/video`} controls playsInline preload="none" loop muted
+              style={{ width: "100%", aspectRatio: "9 / 16", background: "#000", borderRadius: 8, display: "block" }} />
+            <div className="muted" title={x.istem ?? ""}>{x.fikir || "—"} · {x.saniye ?? "?"} sn · {fmtDate(x.tarih)}</div>
+            <a className="muted" style={{ textDecoration: "underline" }} href={`/api/runway/arsiv/${x.id}/video?indir=true`}>İndir</a>
+          </div>))}
+      </div>
+    </details>
   );
 }

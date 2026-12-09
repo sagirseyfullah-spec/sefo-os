@@ -84,6 +84,14 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Görsel puan (isteğe bağlı, varsayılan kapalı): yerel model (ücretsiz) ya da Claude Haiku (ücretli, bütçeyle sınırlı). Gerçek olarak denenmedi.
 - Testler sentetik videolarla; telefonda denendi.
 
+## Runway Lyrics revizesi (2026-12-09, sunucuya henüz kurulmadı)
+- Lyrics videolarında Runway yalnızca TEK 5 sn ham video üretir (9:16, kısa/sade/tek plan, döngüye uygun istem, yazısız). Sunucu FFmpeg ile yumuşak geçişle kesit süresince döngüye alır; süre kesitle birebir. Sonra ses + senkron söz + stil eklenir (1080×1920 MP4).
+- Maliyet: 10 sn kesit için 1,20 $ → 0,60 $ (gen4.5); kesit uzasa da sabit.
+- Ham görüntüler ayrıca arşivlenir (video silinse de kalır); Ayarlar > Runway > Ham görüntü arşivi. Yeni videolarda "Runway arşivi" motoruyla ücretsiz yeniden kullanılır (fikre en benzeyen, projede kullanılmamış görüntü).
+- Ayarlar: lyrics_dongu, ham_video_saniye, dongu_gecis_saniye, arsivle. AI Üretim videoları eskisi gibi sahne sahne.
+- Sözlü video: senkron yoksa / kesitte söz yoksa üretim başlamaz (önceden sessizce sözsüz çıkıyordu).
+- 78 test geçti. Gerçek Runway ile döngü sonucu henüz görülmedi.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

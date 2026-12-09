@@ -184,6 +184,10 @@ settings:
       fiyat_gen4_image: {value: 5, label: "Başlangıç görseli fiyatı (gen4_image, kredi / görsel)"}
       sorgu_saniye: {value: 10, label: "Runway'deki görev kaç saniyede bir kontrol edilsin"}
       insan_olmasin: {value: true, label: "Yapay zekâ sahnelerinde tanınabilir insan yüzü istenmesin (sanatçı taklidi riski olmasın)"}
+      lyrics_dongu: {value: true, label: "Lyrics videolarında Runway yalnızca tek kısa ham video üretsin; sunucu onu şarkı kesiti boyunca döngüye alsın (ucuz ve hızlı)"}
+      ham_video_saniye: {value: 5, label: "Lyrics için Runway ham video süresi (saniye, 2–10)"}
+      dongu_gecis_saniye: {value: 0.8, label: "Döngüde görüntünün kendine bağlandığı yumuşak geçişin süresi (saniye)"}
+      arsivle: {value: true, label: "Runway'den gelen ham görüntüler (yazısız, müziksiz) ayrıca arşivlensin; sonra başka şarkılarda ücretsiz kullanılabilir"}
 
   ucretsiz_ai:
     label: "Ücretsiz AI (kendi GPU sunucumuz)"

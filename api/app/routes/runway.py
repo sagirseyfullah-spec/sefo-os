@@ -4,6 +4,7 @@ Buradaki çağrıların hiçbiri ücretli değildir (Runway'de görev başlatmaz
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,7 +12,7 @@ from ..access import require_access
 from ..db import get_session
 from ..deps import audit
 from ..models import AppSetting, CostEntry
-from ..songvideo import engines, runway
+from ..songvideo import ai_archive, engines, runway
 
 router = APIRouter(prefix="/api/runway", dependencies=[Depends(require_access)])
 
@@ -73,3 +74,21 @@ def refresh_prices(request: Request, s: Session = Depends(get_session)) -> dict:
             row.value = e["kredi"]
     audit(s, request, "runway_fiyat_guncelle", {"degisen": list(changed)})
     return {"degisen": changed, "bulunamayan": missing}
+
+
+@router.get("/arsiv")
+def archive_list() -> dict:
+    """Runway'den gelen ham görüntüler (yazısız, müziksiz). Yeni üretimde 'Runway arşivi' motoruyla ücretsiz kullanılır."""
+    xs = ai_archive.items()
+    return {"adet": len(xs), "toplam_mb": round(sum(x.get("boyut", 0) for x in xs) / 1e6, 1),
+            "ogeler": [{k: x.get(k) for k in ("id", "tarih", "istem", "model", "saniye", "sarki_id", "fikir", "uretim_id")}
+                       for x in xs[:300]]}
+
+
+@router.get("/arsiv/{aid}/video")
+def archive_video(aid: str, indir: bool = False) -> FileResponse:
+    p = ai_archive.path(aid)
+    if p is None:
+        raise HTTPException(404, "Görüntü bulunamadı")
+    return FileResponse(p, media_type="video/mp4", filename=f"runway_ham_{aid[:8]}.mp4" if indir else None,
+                        headers={"Cache-Control": "private, max-age=86400"})

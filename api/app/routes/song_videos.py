@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api", dependencies=[Depends(require_access)])
 DECISIONS = {"onayla": "onaylandi", "reddet": "reddedildi", "geri_al": "hazir"}
 ITEM_STATUS = ("sirada", "uretiliyor", "hazir", "onaylandi", "reddedildi", "elendi", "hata", "iptal")
 DONE = ("hazir", "onaylandi", "reddedildi")
-ENGINES = {"telifsiz": "Telifsiz Görüntüler", "runway": "Runway", "ucretsiz_ai": "Ücretsiz AI", "karma": "Karma"}
+ENGINES = {"telifsiz": "Telifsiz Görüntüler", "runway": "Runway", "arsiv": "Runway arşivi", "ucretsiz_ai": "Ücretsiz AI", "karma": "Karma"}
 
 
 def _job(s: Session, type_: str, key: str, val: int) -> Job | None:
@@ -524,9 +524,10 @@ def _engine_counts(s: Session, v: SongVideo, ideas: list[dict], sel: list[int], 
     return out
 
 
-def _runway_groups(s: Session, v: SongVideo, ideas: list[dict], counts: dict[int, int]) -> list[tuple[bool, int]]:
+def _runway_groups(s: Session, v: SongVideo, ideas: list[dict], counts: dict[int, int]) -> list[tuple[str, int]]:
     settings = project.merged(v.content_type or "lyrics", v.settings, _cfg(s))
-    return [(project.bars_per_shot(settings, ideas[i]) == 0, n) for i, n in counts.items() if n]
+    rc = engines.runway_cfg(s)
+    return [(engines.shape(v.content_type, settings, ideas[i], rc), n) for i, n in counts.items() if n]
 
 
 def _engine_errors(s: Session, wanted: dict[str, dict[int, int]]) -> None:
@@ -574,7 +575,7 @@ def _new_items(s: Session, batch: ProductionBatch, entries: list[tuple[int | Non
                                 status="sirada", created_by=who)
             if base.get("engine") == "runway":
                 it.ai = engines.init_ai(s, base["model"], idea, float(base["end"] - base["start"]),
-                                        project.bars_per_shot(settings, idea) == 0)
+                                        engines.shape(base["content_type"], settings, idea, engines.runway_cfg(s)))
             s.add(it)
             s.flush()
             queue.enqueue(s, "uretim_ogesi", {"item_id": it.id, "parti_id": batch.id, "adil_sira": k}, created_by=who)
@@ -766,7 +767,8 @@ def retry_cost(iid: int, s: Session = Depends(get_session)) -> dict:
     if it.status in ("hata", "iptal"):
         return {"usd": engines.resume_cost(it, engines.runway_cfg(s))[1], "devam": True}
     model = (it.ai or {}).get("model") or it.model or "gen4.5"
-    single = project.bars_per_shot(project.merged(it.content_type, it.settings, _cfg(s)), concepts.normalize_idea(it.idea)) == 0
+    single = (it.ai or {}).get("bicim") or engines.shape(it.content_type, project.merged(it.content_type, it.settings, _cfg(s)),
+                                                         concepts.normalize_idea(it.idea), engines.runway_cfg(s))
     return {"usd": engines.estimate(model, float(it.end - it.start), single, engines.runway_cfg(s))["usd"], "devam": False}
 
 

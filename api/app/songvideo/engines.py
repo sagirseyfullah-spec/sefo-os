@@ -22,12 +22,13 @@ from sqlalchemy.orm import Session
 
 from .. import costs, settings_store
 from ..models import CostEntry, ProductionItem
-from . import runway
+from . import ai_archive, runway
 
 ENGINES = {
     "telifsiz": "Telifsiz (Pixabay, ücretsiz)",
     "runway": "Runway (ücretli yapay zekâ)",
     "ucretsiz_ai": "Ücretsiz AI (kendi GPU sunucumuz)",
+    "arsiv": "Runway arşivi (daha önce üretilmiş görüntüler, ücretsiz)",
 }
 OPEN_ITEM = ("sirada", "uretiliyor")
 
@@ -41,6 +42,7 @@ def status(s: Session) -> list[dict]:
     rc = runway_cfg(s)
     gpu = str(settings_store.get(s, "ucretsiz_ai.gpu_adresi", "") or "").strip()
     rw_reason = None
+    n_arc = len(ai_archive.items())
     if not runway.configured():
         rw_reason = "Runway anahtarı sunucuya eklenmemiş"
     elif not rc.get("acik", False):
@@ -49,6 +51,8 @@ def status(s: Session) -> list[dict]:
         {"id": "telifsiz", "ad": ENGINES["telifsiz"], "acik": True, "neden": None, "ucretli": False},
         {"id": "runway", "ad": ENGINES["runway"], "acik": rw_reason is None, "neden": rw_reason, "ucretli": True,
          "model": rc.get("model", "otomatik")},
+        {"id": "arsiv", "ad": ENGINES["arsiv"], "acik": bool(n_arc), "ucretli": False, "adet": n_arc,
+         "neden": None if n_arc else "Arşivde henüz Runway görüntüsü yok (Runway ile üretilen ham görüntüler buraya eklenir)"},
         {"id": "ucretsiz_ai", "ad": ENGINES["ucretsiz_ai"], "acik": False, "ucretli": False,
          "neden": "GPU sunucusu bağlı değil (bu sunucuda GPU yok)" if not gpu else
                   "GPU sunucusu bağlantısı henüz hazır değil (Aşama 6)"},
@@ -57,10 +61,26 @@ def status(s: Session) -> list[dict]:
 
 # ---- Sahne planı ve maliyet tahmini ----
 
-def scene_plan(length: float, single_shot: bool, cfg: dict) -> list[int]:
-    """Her sahnenin süresi (saniye). Tek görüntülü videoda tek sahne üretilir ve döngüye alınır."""
+def shape(content_type: str | None, settings: dict, idea: dict, cfg: dict) -> str:
+    """Runway videosunun biçimi: dongu (Lyrics: tek kısa ham video, sunucuda döngüye alınır), tek (tek uzun plan) ya da cok."""
+    from . import project   # döngüsel içe aktarmayı önle
+
+    if (content_type or "lyrics") == "lyrics" and cfg.get("lyrics_dongu", True):
+        return "dongu"
+    return "tek" if project.bars_per_shot(settings, idea) == 0 else "cok"
+
+
+def _shape(v: bool | str) -> str:
+    return v if isinstance(v, str) else ("tek" if v else "cok")
+
+
+def scene_plan(length: float, single_shot: bool | str, cfg: dict) -> list[int]:
+    """Her sahnenin süresi (saniye). dongu: tek kısa ham video (ör. 5 sn); tek: kesit kadar tek sahne; cok: sahne sahne."""
     sec = max(2, min(10, int(cfg.get("sahne_saniye", 5))))
-    if single_shot:
+    mode = _shape(single_shot)
+    if mode == "dongu":
+        return [max(2, min(10, int(cfg.get("ham_video_saniye", 5))))]
+    if mode == "tek":
         return [max(2, min(10, math.ceil(length)))]
     n = max(1, min(int(cfg.get("azami_sahne", 8)), math.ceil(length / sec)))
     return [sec] * n
@@ -78,7 +98,7 @@ def usd(credits: float, cfg: dict) -> float:
     return round(float(credits) * float(cfg.get("kredi_usd", 0.01)), 4)
 
 
-def estimate(model: str, length: float, single_shot: bool, cfg: dict) -> dict:
+def estimate(model: str, length: float, single_shot: bool | str, cfg: dict) -> dict:
     sc = scene_plan(length, single_shot, cfg)
     cr = model_credits(model, sc, cfg)
     return {"model": model, "sahneler": sc, "kredi": cr, "usd": usd(cr, cfg)}
@@ -147,7 +167,7 @@ def check(s: Session, extra_usd: float, *, batch_id: int | None = None, exclude_
     return None
 
 
-def choose_model(s: Session, n_videos: int, length: float, single_shot: bool) -> tuple[str | None, dict, str | None]:
+def choose_model(s: Session, n_videos: int, length: float, single_shot: bool | str) -> tuple[str | None, dict, str | None]:
     """Ayardaki model; 'otomatik' ise limitlere sığan en kaliteli model. Dönüş: (model, video başı tahmin, sığmama nedeni)."""
     cfg = runway_cfg(s)
     want = str(cfg.get("model", "otomatik"))
@@ -163,18 +183,33 @@ def choose_model(s: Session, n_videos: int, length: float, single_shot: bool) ->
 
 # ---- İstem (prompt) ----
 
-def prompts(s: Session, idea: dict, n: int, cfg: dict) -> list[str]:
-    """Sahne istemleri: fikrin sahneleri + görüntü kelimeleri + atmosfer. Sanatçının adı ve taklidi asla istenmez."""
+def prompts(s: Session, idea: dict, n: int, cfg: dict, loop: bool = False) -> list[str]:
+    """Sahne istemleri: fikrin sahneleri + görüntü kelimeleri + atmosfer. Sanatçının adı ve taklidi asla istenmez.
+    loop: kısa, sade, tek plan ve döngüye uygun istem (Lyrics videoları)."""
     scenes = [x for x in idea.get("sahneler") or [] if x.strip()] or [idea.get("atmosfer") or idea.get("fikir") or "night city lights"]
     kws = [k for k in idea.get("arama_kelimeleri") or [] if k.strip()]
     artist = str(settings_store.get(s, "muzik.sanatci_adi", "") or "").strip()
     tail = ("Cinematic vertical shot, smooth natural camera motion, realistic lighting. "
             "No on-screen text, no letters, no logos, no watermark, no musical instruments being played by a recognizable person.")
+    if loop:
+        tail = ("Single continuous vertical shot, static or very slow steady camera, gentle ambient motion that loops "
+                "seamlessly. No cuts, no scene changes, no sudden camera moves. No text, no letters, no logos.")
     if cfg.get("insan_olmasin", True):
         tail += " No recognizable human faces; any person only as a distant silhouette or seen from behind."
     out = []
     for i in range(n):
         parts = [scenes[i % len(scenes)].strip().rstrip(".")]
+        if loop:   # sade: tek sahne + atmosfer + renk
+            parts = [scenes[0].strip().rstrip(".")[:200]]
+            if idea.get("atmosfer"):
+                parts.append(idea["atmosfer"].strip().rstrip(".")[:120])
+            if idea.get("renk_paleti"):
+                parts.append("Colors: " + idea["renk_paleti"].strip().rstrip(".")[:80])
+            text = ". ".join(parts) + ". " + tail
+            if artist:
+                text = re.sub(re.escape(artist), "", text, flags=re.IGNORECASE)
+            out.append(" ".join(text.split())[:600])
+            continue
         if kws:
             parts.append("Visual subject: " + kws[i % len(kws)])
         if idea.get("atmosfer"):
@@ -188,15 +223,17 @@ def prompts(s: Session, idea: dict, n: int, cfg: dict) -> list[str]:
     return out
 
 
-def init_ai(s: Session, model: str, idea: dict, length: float, single_shot: bool) -> dict:
+def init_ai(s: Session, model: str, idea: dict, length: float, single_shot: bool | str) -> dict:
     """Yeni Runway videosunun kaydı; tahmin_usd parti açılırken ayrılan (rezerve) tutardır."""
     cfg = runway_cfg(s)
-    est = estimate(model, length, single_shot, cfg)
-    return {"model": model, "sahneler": est["sahneler"], "istemler": prompts(s, idea, len(est["sahneler"]), cfg),
+    mode = _shape(single_shot)
+    est = estimate(model, length, mode, cfg)
+    return {"model": model, "sahneler": est["sahneler"], "bicim": mode,
+            "istemler": prompts(s, idea, len(est["sahneler"]), cfg, loop=mode == "dongu"),
             "tahmin_usd": est["usd"], "harcanan_usd": 0.0, "gorevler": []}
 
 
-def plan_batch(s: Session, length: float, groups: list[tuple[bool, int]]) -> dict:
+def plan_batch(s: Session, length: float, groups: list[tuple[bool | str, int]]) -> dict:
     """Bir partideki Runway videolarının modeli ve toplam tahmini. groups: (tek görüntü mü, adet).
     Dönüş: {"model", "toplam_usd", "toplam_kredi", "sahne", "neden"} — neden doluysa parti açılamaz."""
     cfg = runway_cfg(s)

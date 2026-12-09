@@ -5,6 +5,8 @@ GERÇEK RUNWAY ÇAĞRILMAZ, para harcanmaz: HTTP katmanı sahte bir Runway servi
 """
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +16,7 @@ from sqlalchemy import select, text, update
 from app.db import session_scope
 from app.jobs import worker
 from app.models import CostEntry, Job, ProductionItem
-from app.songvideo import engines, runway
+from app.songvideo import ai_archive, engines, runway
 from tests.test_music import c, upload, wav  # noqa: F401
 from tests.test_production import _project
 from tests.test_song_videos import LYRICS, idea_dict, make_stock, small, use_claude  # noqa: F401
@@ -166,6 +168,7 @@ def test_runway_batch_end_to_end(small, wav, tmp_path, monkeypatch, fake_runway)
     body = {"motor_adetleri": {"runway": {"0": 2}}, "onaylanan_tutar_usd": 5}
     assert c.post(f"/api/sarki-videolari/{vid}/uret", json=body).status_code == 409
     _set(**{"runway.acik": True, "butce.gunluk_limit_usd": 100})   # genel günlük bütçe (5 $) bu testte engel olmasın
+    _set(**{"runway.lyrics_dongu": False})   # bu test sahne sahne üretimi sınar (Lyrics döngüsü ayrı testte)
 
     # Özet: 10 sn video = 2 sahne × 5 sn × 12 kredi = 1,20 $; 2 video = 2,40 $ (otomatik → bütçeye sığan en kaliteli)
     est = c.post(f"/api/sarki-videolari/{vid}/maliyet", json={"motor_adetleri": {"runway": {"0": 2}, "telifsiz": {"0": 0}}}).json()
@@ -306,3 +309,54 @@ def test_lyrics_video_needs_sync(small, wav):  # noqa: F811
                  {"baslangic": 24.5, "bitis": 26.0}, {"baslangic": 26.5, "bitis": 28.0}]).status_code == 200
     r = c.post(f"/api/sarki-videolari/{vid}/uret", json={"motor_adetleri": {"telifsiz": {"0": 1}}})   # kesit 4–14 sn: söz yok
     assert r.status_code == 409 and "söz yok" in r.json()["detail"]
+
+
+def test_runway_lyrics_loop_and_archive(small, wav, fake_runway):  # noqa: F811
+    """Lyrics + Runway: tek 5 sn ham video → sunucuda kesit boyunca döngü + söz; ham video arşivlenir ve
+    'Runway arşivi' motoruyla ücretsiz yeniden kullanılır."""
+    c = small
+    sid = upload(c, wav).json()["hedef_id"]
+    assert worker.run_one() is True
+    c.put(f"/api/sarkilar/{sid}/sozler", json={"metin": LYRICS})
+    assert c.put(f"/api/sarkilar/{sid}/senkron", json=[{"baslangic": 4.0, "bitis": 8.0}, {"baslangic": 8.5, "bitis": 12.0},
+                 {"baslangic": 20.0, "bitis": 25.0}, {"baslangic": 25.5, "bitis": 28.0}]).status_code == 200
+    vid = _project(c, sid, [idea_dict(baslik="Yağmur", sahneler=["Yağmurlu cam", "Neon sokak"], gecis_olcu=2)])
+    _set(**{"runway.acik": True, "butce.gunluk_limit_usd": 100})
+    shutil.rmtree(ai_archive.folder())   # önceki testlerin arşivi
+    motors = {m["id"]: m for m in c.get("/api/uretim-motorlari").json()["motorlar"]}
+    assert not motors["arsiv"]["acik"] and "yok" in motors["arsiv"]["neden"]
+
+    # 10 sn kesit ama yalnızca 5 sn × 12 kredi = 0,60 $ (eskiden 2 sahne = 1,20 $)
+    est = c.post(f"/api/sarki-videolari/{vid}/maliyet", json={"motor_adetleri": {"runway": {"0": 1}}}).json()["runway"]
+    assert est["toplam_usd"] == 0.6 and est["sahne"] == 1 and est["neden"] is None
+    r = c.post(f"/api/sarki-videolari/{vid}/uret", json={"motor_adetleri": {"runway": {"0": 1}}, "onaylanan_tutar_usd": 0.6}).json()
+    _drain()
+    assert len(fake_runway.created) == 1
+    task = fake_runway.created[0]
+    assert task["duration"] == 5 and task["ratio"] == "720:1280" and "loops seamlessly" in task["promptText"]
+    assert "No text" in task["promptText"] and len(task["promptText"]) <= 600
+    item = c.get(f"/api/uretim-partileri/{r['parti_id']}").json()["uretimler"][0]
+    assert item["durum"] == "hazir" and item["maliyet_usd"] == 0.6 and item["bilgi"]["dongu"] and item["bilgi"]["ham_dongu"]
+    assert item["bilgi"]["soz_satiri"] >= 1
+    with session_scope() as s:
+        out = s.get(ProductionItem, item["id"]).output_path
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
+                               capture_output=True, text=True, check=True).stdout)
+    assert abs(dur - 10.0) < 0.15, dur   # süre kesitle birebir
+
+    # Arşiv: ham video (yazısız, müziksiz) ayrı duruyor; video silinse de kalıyor
+    arc = c.get("/api/runway/arsiv").json()
+    assert arc["adet"] == 1 and arc["ogeler"][0]["fikir"] == "Yağmur" and arc["ogeler"][0]["saniye"] == 5
+    aid = arc["ogeler"][0]["id"]
+    assert c.get(f"/api/runway/arsiv/{aid}/video").status_code == 200
+    assert c.get("/api/runway/arsiv/..%2Fetc/video").status_code == 404
+    assert c.delete(f"/api/uretimler/{item['id']}").status_code == 200
+    assert c.get("/api/runway/arsiv").json()["adet"] == 1
+
+    # Arşivden ücretsiz yeniden kullanım: Runway'de yeni görev yok, maliyet 0
+    assert c.get("/api/uretim-motorlari").json()["motorlar"][2]["acik"] is True
+    r2 = c.post(f"/api/sarki-videolari/{vid}/uret", json={"motor_adetleri": {"arsiv": {"0": 1}}}).json()
+    _drain()
+    it2 = c.get(f"/api/uretim-partileri/{r2['parti_id']}").json()["uretimler"][0]
+    assert it2["durum"] == "hazir" and it2["maliyet_usd"] == 0 and len(fake_runway.created) == 1
+    assert {g["kaynak"] for g in it2["goruntuler"]} == {"Runway arşivi"} and it2["bilgi"]["dongu"]

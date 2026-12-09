@@ -265,7 +265,7 @@ function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh:
             <table className="small" style={{ borderCollapse: "collapse", width: "100%" }}>
               <thead><tr>
                 <th style={{ textAlign: "left", padding: "4px 6px" }}>Fikir</th>
-                {active.map((e) => <th key={e.id} style={{ padding: "4px 6px", fontWeight: 600 }}>{e.id === "telifsiz" ? "Telifsiz" : e.id === "runway" ? "Runway 💲" : e.ad}</th>)}
+                {active.map((e) => <th key={e.id} style={{ padding: "4px 6px", fontWeight: 600 }}>{e.id === "telifsiz" ? "Telifsiz" : e.id === "runway" ? "Runway 💲" : e.id === "arsiv" ? "Runway arşivi (ücretsiz)" : e.ad}</th>)}
               </tr></thead>
               <tbody>{v.secili.map((i) => (
                 <tr key={i}>
@@ -281,7 +281,7 @@ function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh:
           {shown.filter((e) => !e.acik).map((e) => <div key={e.id} className="muted small">• {e.ad}: {e.neden}</div>)}
           <div className="card" style={{ padding: 10, marginTop: 10, background: "transparent" }}>
             <div className="small"><strong>Özet:</strong> toplam <strong>{total}</strong> video
-              {active.map((e) => perEngine[e.id] ? ` · ${e.id === "telifsiz" ? "Telifsiz" : e.id === "runway" ? "Runway" : e.ad}: ${perEngine[e.id]}` : "").join("")}</div>
+              {active.map((e) => perEngine[e.id] ? ` · ${e.id === "telifsiz" ? "Telifsiz" : e.id === "runway" ? "Runway" : e.id === "arsiv" ? "Runway arşivi" : e.ad}: ${perEngine[e.id]}` : "").join("")}</div>
             {rwCount === 0 && <div className="small">Tahmini maliyet <strong>$0,00</strong> (telifsiz görüntüler ücretsiz)</div>}
             {rwCount > 0 && !plan && <div className="small muted">Runway tutarı hesaplanıyor…</div>}
             {rwCount > 0 && plan && !plan.neden && (
