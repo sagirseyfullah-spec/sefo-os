@@ -234,6 +234,7 @@ def ideas_job(ctx: Context) -> dict:
         ctype = v.content_type or "lyrics"
         settings = project.merged(ctype, v.settings, cfg)
         approved = _approved_examples(s, song.id)
+        rejected = _rejected_examples(s, song.id)
         title, bpm, key = song.title, song.bpm, song.musical_key
         full_lyrics = (lyr.text if lyr else "")[:4000]
         length = round(v.end - v.start, 1)
@@ -272,6 +273,7 @@ Renk havaları (renk_havasi bunlardan biri olmalı): {', '.join(moods)}
 Görüntülerde insan: {'olabilir' if allow_people else 'OLMAMALI (arama kelimelerinde insan geçmesin)'}
 {('Kullanıcının sabitlediği ayarlar (bunlara uy):' + chr(10) + chr(10).join('- ' + x for x in locked)) if locked else ''}
 {('Kullanıcının daha önce onayladığı videoların fikirleri (zevkine örnek; kopyalama):' + chr(10) + approved) if approved else ''}
+{('Kullanıcının REDDETTİĞİ videolar ve nedenleri (bu hatalardan kaçın):' + chr(10) + rejected) if rejected else ''}
 
 {('Mevcut fikirler:' + chr(10) + prev_text) if prev_text else ''}
 {('Konuşma:' + chr(10) + convo) if convo else ''}
@@ -324,6 +326,26 @@ def _approved_examples(s, song_id: int, limit: int = 4) -> str:
         d = normalize_idea(it.idea)
         note = f" (not: {it.decision_note})" if it.decision_note else ""
         out.append(f"- {d['baslik']}: {d['fikir'] or d['atmosfer']} | kanca: {d['kanca_yazisi']}{note}")
+    return "\n".join(out)
+
+
+def _rejected_examples(s, song_id: int, limit: int = 4) -> str:
+    """Nedeni ya da notu yazılarak reddedilen videolar: aynı hatalar tekrarlanmasın (ayarları değiştirmez)."""
+    from ..models import ProductionItem
+
+    rows = s.scalars(select(ProductionItem).where(ProductionItem.status == "reddedildi")
+                     .order_by((ProductionItem.song_id == song_id).desc(), ProductionItem.decided_at.desc()).limit(limit * 3))
+    out = []
+    for it in rows:
+        why = ", ".join(it.decision_reasons or [])
+        if it.decision_note:
+            why = f"{why}; {it.decision_note}" if why else it.decision_note
+        if not why:
+            continue
+        d = normalize_idea(it.idea)
+        out.append(f"- {d['baslik']}: {d['fikir'] or d['atmosfer']} → neden: {why}")
+        if len(out) >= limit:
+            break
     return "\n".join(out)
 
 

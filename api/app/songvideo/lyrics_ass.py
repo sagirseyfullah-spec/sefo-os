@@ -88,16 +88,18 @@ def _style_line(name: str, p: dict, w: int, h: int, safe: dict, primary: str, se
     if box:
         outline = max(outline, size * 0.22)  # BorderStyle 3'te kontur = kutu iç boşluğu
     pos = p.get("konum", "otomatik")
-    ml = int(w * float(safe.get("sol_yuzde", 6)) / 100)
-    mr = int(w * float(safe.get("sag_yuzde", 14)) / 100)
+    # Kutunun iç boşluğu ve kontur yazının dışına taşar: güvenli alanın içinde kalsın diye kenar boşluğuna eklenir.
+    pad = int(round(outline + (0 if box else shadow)))
+    ml = int(w * float(safe.get("sol_yuzde", 6)) / 100) + pad
+    mr = int(w * float(safe.get("sag_yuzde", 14)) / 100) + pad
     if pos == "ust":
-        align, mv = 8, int(h * float(safe.get("ust_yuzde", 12)) / 100)
+        align, mv = 8, int(h * float(safe.get("ust_yuzde", 12)) / 100) + pad
     elif pos == "orta":
         align, mv = 5, 0
     elif pos == "alt":
-        align, mv = 2, int(h * float(safe.get("alt_yuzde", 22)) / 100)
+        align, mv = 2, int(h * float(safe.get("alt_yuzde", 22)) / 100) + pad
     else:  # otomatik: alt güvenli alanın biraz üstü (altyazı/açıklama metniyle çakışmasın)
-        align, mv = 2, int(h * (float(safe.get("alt_yuzde", 22)) + 8) / 100)
+        align, mv = 2, int(h * (float(safe.get("alt_yuzde", 22)) + 8) / 100) + pad
     line = (f"Style: {name},{font_name(p.get('yazi_tipi'))},{size},{primary},{secondary},{outline_col},{back},"
             f"{bold},{italic},0,0,100,100,{float(p.get('harf_araligi', 0)):g},0,{3 if box else 1},"
             f"{outline:.1f},{0 if box else shadow:.1f},{align},{ml},{mr},{mv},1")

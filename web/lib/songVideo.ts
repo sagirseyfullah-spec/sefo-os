@@ -7,7 +7,15 @@ export type JobInfo = { id: number; durum: string; ilerleme: number; mesaj: stri
 export type Settings = {
   gecis: "yok" | "2" | "4" | "8" | "16" | "yz"; renk_havasi: string; stil_id: number | null; soz_ayarlari: Record<string, unknown>;
   yazi_kullanimi: "soz" | "kanca" | "kanca_soz" | "yok"; kanca_tum_video: boolean; kurgu_yogunlugu: "otomatik" | "sakin" | "orta" | "hizli";
+  efekt: string; hareket: string;
 };
+export type Plan = {
+  renk?: string | null; efekt?: string | null; hareket?: string | null; stil?: string | null; kilitli?: string[];
+};
+export type QcIssue = { kod: string; seviye: "hata" | "uyari"; mesaj: string };
+export type Quality = {
+  gecti: boolean; sorunlar: QcIssue[]; olcumler: Record<string, unknown>; kapali: boolean; gecmis: { sorunlar: QcIssue[] }[];
+} | null;
 export type Item = {
   id: number; proje_id: number | null; sarki_id: number; sarki: string | null; baslangic: number; bitis: number; sure: number;
   icerik_turu: string; icerik_turu_adi: string; arac: string; arac_adi: string; model: string | null; fikir_sira: number | null;
@@ -15,13 +23,21 @@ export type Item = {
   goruntuler: { id: number; kaynak: string; kullanici: string; sayfa: string; arama: string }[];
   bilgi: Record<string, unknown>; maliyet_usd: number; hata: string | null; not: string | null; karar_veren: string | null;
   olusturma: string | null; baslama: string | null; bitis_zamani: string | null; is: JobInfo;
+  parti_id: number | null; plan: Plan; kalite: Quality; yeniden_uretim: number; nedenler: string[];
+};
+export type Batch = {
+  id: number; tur: "uretim" | "varyasyon"; proje_id: number | null; sarki_id: number; sarki: string | null;
+  icerik_turu: string; icerik_turu_adi: string; arac: string; arac_adi: string; baslangic: number; bitis: number;
+  istenen: number; istenen_fikirler: { fikir: string; adet: number }[]; durumlar: Record<string, number>;
+  hazir_olan: number; biten: number; aktif: number; durum: "calisiyor" | "bitti" | "iptal"; olusturan: string | null;
+  olusturma: string | null; uretimler?: Item[];
 };
 export type Project = {
   id: number; sarki_id: number; sarki: string | null; baslangic: number; bitis: number; sure: number; durum: string;
   fikirler: Idea[]; sohbet: { rol: string; metin: string; zaman: string; sira?: number | null }[]; secili: number[];
   icerik_turu: "lyrics" | "ai_uretim"; kesit_id: number | null; hata: string | null; olusturma: string | null;
   ayarlar?: Settings; fikir_isi?: JobInfo; fikir_saglayici?: { tur: "yerel" | "claude"; model: string }; uretimler?: Item[];
-  uretim_sayisi?: number; onay_bekleyen?: number;
+  uretim_sayisi?: number; onay_bekleyen?: number; benzer_fikirler?: Record<string, number>;
 };
 
 export const STATUS_TR: Record<string, string> = {
@@ -29,8 +45,19 @@ export const STATUS_TR: Record<string, string> = {
 };
 export const ITEM_STATUS_TR: Record<string, string> = {
   sirada: "Sırada", uretiliyor: "Üretiliyor", hazir: "Onay bekliyor", onaylandi: "Onaylandı", reddedildi: "Reddedildi",
-  hata: "Hata", iptal: "İptal edildi",
+  elendi: "Kalite kontrolden kaldı", hata: "Hata", iptal: "İptal edildi",
 };
+export const DIM_TR: Record<string, string> = { renk: "Renk", efekt: "Efekt", hareket: "Hareket", stil: "Söz stili" };
+
+/** Plan satırı: "Gece mavisi · Film greni · Yavaş yakınlaşma · Daktilo" (kilitli olanlar 🔒). */
+export function planText(p: Plan | undefined, withLyrics = true): string {
+  if (!p) return "";
+  const dims = withLyrics ? ["renk", "efekt", "hareket", "stil"] : ["renk", "efekt", "hareket"];
+  return dims.map((d) => {
+    const v = (p as Record<string, unknown>)[d] as string | null | undefined;
+    return v ? `${p.kilitli?.includes(d) ? "🔒 " : ""}${v}` : "";
+  }).filter(Boolean).join(" · ");
+}
 export const TYPE_TR: Record<string, string> = { lyrics: "Lyrics Video", ai_uretim: "AI Üretim Video" };
 export const GECIS_TR: Record<string, string> = {
   yok: "Görüntü hiç değişmesin", "2": "2 ölçüde bir", "4": "4 ölçüde bir", "8": "8 ölçüde bir", "16": "16 ölçüde bir",

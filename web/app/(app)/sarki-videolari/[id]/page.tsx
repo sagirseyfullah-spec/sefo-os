@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, fmtDur } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
-import { GECIS_TR, ITEM_STATUS_TR, STATUS_TR, TYPE_TR, YAZI_TR, type Idea, type Item, type JobInfo, type Project, type Settings } from "@/lib/songVideo";
+import { GECIS_TR, ITEM_STATUS_TR, STATUS_TR, TYPE_TR, YAZI_TR, planText, type Idea, type Item, type JobInfo, type Project, type Settings } from "@/lib/songVideo";
+import QualityBadge from "@/components/QualityBadge";
 import { ANIM_TR, POS_TR, StylePreview, styleOptions, type Preset } from "@/components/LyricStyleEditor";
 
 function JobBar({ j, label }: { j: JobInfo | undefined; label: string }) {
@@ -88,6 +89,8 @@ function IdeaCard({ v, i, busy, styles, moods, refresh, on, onToggle }: { v: Pro
           <div className="muted small">{[f.format_adi, f.stil_adi, f.renk_havasi, f.gecis_olcu === 0 ? "görüntü değişmez" : `${f.gecis_olcu} ölçüde bir değişir`].filter(Boolean).join(" · ")}</div></span>
       </label>
       {working && <p className="small">Bu fikir yeniden yazılıyor…</p>}
+      {v.benzer_fikirler?.[String(i)] !== undefined && (
+        <p className="small" style={{ color: "var(--warn)", margin: "4px 0" }}>⚠ {v.benzer_fikirler[String(i)] + 1}. fikre çok benziyor; ikisini birden üretirseniz videolar birbirine benzeyebilir. Bu fikri yeniden üretebilirsiniz.</p>)}
       {!edit && (
         <div className="small" style={{ marginTop: 6 }}>
           {f.fikir && <p style={{ margin: "4px 0" }}>{f.fikir}</p>}
@@ -115,7 +118,8 @@ function IdeaCard({ v, i, busy, styles, moods, refresh, on, onToggle }: { v: Pro
   );
 }
 
-function SettingsCard({ v, styles, moods, refresh }: { v: Project; styles: Preset[]; moods: Preset[]; refresh: () => void }) {
+function SettingsCard({ v, styles, moods, effects, motions, refresh }: { v: Project; styles: Preset[]; moods: Preset[]; effects: Preset[];
+  motions: Preset[]; refresh: () => void }) {
   const st = v.ayarlar!;
   const [opts, setOpts] = useState<{ yazi_tipleri: string[]; animasyonlar: string[]; konumlar: string[] } | null>(null);
   const [err, setErr] = useState("");
@@ -140,19 +144,21 @@ function SettingsCard({ v, styles, moods, refresh }: { v: Project; styles: Prese
   return (
     <div className="card">
       <h2>{TYPE_TR[v.icerik_turu]} ayarları</h2>
-      <p className="muted small">Burada seçtikleriniz sabittir; yapay zekâ ve çeşitlendirme bunlara dokunmaz. “Otomatik / yapay zekâ” seçenekleri kararı fikre bırakır.</p>
+      <p className="muted small">Burada belirli bir değer seçerseniz o değer <strong>kilitlenir</strong>: bu taslaktan üretilen tüm videolarda aynı kalır. “Otomatik” bıraktıklarınız çeşitlenir: ilk video fikrin önerisine uyar, aynı fikirden üretilen diğer videolar farklı renk, efekt, kamera hareketi ve söz stiliyle hazırlanır.</p>
       {sel("Görüntü değişimi", st.gecis, Object.entries(GECIS_TR), (x) => set({ gecis: x as Settings["gecis"] }))}
       {!lyrics && sel("Kurgu yoğunluğu (görüntü değişimi yapay zekâdaysa)", st.kurgu_yogunlugu,
         [["otomatik", "Otomatik (fikre göre)"], ["sakin", "Sakin (8 ölçü)"], ["orta", "Orta (4 ölçü)"], ["hizli", "Hızlı (2 ölçü)"]],
         (x) => set({ kurgu_yogunlugu: x as Settings["kurgu_yogunlugu"] }))}
-      {sel("Renk ve atmosfer", st.renk_havasi, [["otomatik", "Otomatik (fikre göre)"], ...moods.map((m) => [m.name, m.name] as [string, string])], (x) => set({ renk_havasi: x }))}
+      {sel("Renk ve atmosfer", st.renk_havasi, [["otomatik", "Otomatik (her videoda farklı)"], ...moods.map((m) => [m.name, `🔒 ${m.name}`] as [string, string])], (x) => set({ renk_havasi: x }))}
+      {sel("Efekt", st.efekt ?? "otomatik", [["otomatik", "Otomatik (her videoda farklı)"], ...effects.map((m) => [m.name, `🔒 ${m.name}`] as [string, string])], (x) => set({ efekt: x }))}
+      {sel("Kamera hareketi", st.hareket ?? "otomatik", [["otomatik", "Otomatik (her videoda farklı)"], ...motions.map((m) => [m.name, `🔒 ${m.name}`] as [string, string])], (x) => set({ hareket: x }))}
       {sel("Ekrandaki yazı", st.yazi_kullanimi, yaziOpts.map((k) => [k, YAZI_TR[k]] as [string, string]), (x) => set({ yazi_kullanimi: x as Settings["yazi_kullanimi"] }))}
       {!lyrics && ["kanca", "kanca_soz"].includes(st.yazi_kullanimi) && (
         <div className="field"><label>Kanca / POV yazısı videonun tamamında kalsın</label>
           <input type="checkbox" checked={st.kanca_tum_video} onChange={(e) => set({ kanca_tum_video: e.target.checked })} /></div>)}
       {showsLyrics && (
         <>
-          {sel("Söz stili", st.stil_id ? String(st.stil_id) : "", [["", "Otomatik (fikre göre)"], ...styles.map((s) => [String(s.id), s.name] as [string, string])],
+          {sel("Söz stili", st.stil_id ? String(st.stil_id) : "", [["", "Otomatik (her videoda farklı)"], ...styles.map((s) => [String(s.id), `🔒 ${s.name}`] as [string, string])],
             (x) => set({ stil_id: x ? Number(x) : null }))}
           <div className="row" style={{ alignItems: "flex-start", gap: 16, marginTop: 8 }}>
             {base && <StylePreview params={params} kanca={["kanca", "kanca_soz"].includes(st.yazi_kullanimi) ? firstSel?.kanca_yazisi : ""} width={150} />}
@@ -186,14 +192,21 @@ function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh:
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [msg, setMsg] = useState("");
   const [sending, setSending] = useState(false);
+  const [batchId, setBatchId] = useState<number | null>(null);
+  // Aynı tıklama iki kez gönderilse (çift tıklama, bağlantı tekrarı) sunucu ikinci bir parti açmaz.
+  const key = useRef<string>("");
   const n = (i: number) => counts[i] ?? 1;
   const total = v.secili.reduce((t, i) => t + n(i), 0);
   const go = async () => {
-    setSending(true); setMsg("");
+    if (sending) return;
+    setSending(true); setMsg(""); setBatchId(null);
+    if (!key.current) key.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
     try {
-      const r = await api<{ toplam: number }>(`/sarki-videolari/${v.id}/uret`, { method: "POST",
-        json: { arac: "telifsiz", adetler: Object.fromEntries(v.secili.map((i) => [String(i), n(i)])) } });
-      setMsg(`✓ ${r.toplam} video sıraya alındı. Siteyi kapatabilirsiniz; bitenler Onay Merkezi'ne düşer.`); refresh();
+      const r = await api<{ toplam: number; parti_id: number }>(`/sarki-videolari/${v.id}/uret`, { method: "POST",
+        json: { arac: "telifsiz", adetler: Object.fromEntries(v.secili.map((i) => [String(i), n(i)])), istek_anahtari: key.current } });
+      key.current = "";
+      setBatchId(r.parti_id);
+      setMsg(`✓ ${r.toplam} video sıraya alındı. Siteyi kapatabilirsiniz; üretim sunucuda sürer, bitenler kalite kontrolden geçip Onay Merkezi'ne düşer.`); refresh();
     } catch (e) { setMsg((e as Error).message); }
     setSending(false);
   };
@@ -216,11 +229,11 @@ function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh:
           <p className="small" style={{ marginTop: 8 }}>
             Toplam <strong>{total}</strong> video · tahmini maliyet <strong>$0,00</strong> (telifsiz görüntüler ücretsiz) · tahmini süre ~{Math.max(1, total)} dk
           </p>
-          <p className="muted small">Aynı fikirden birden fazla video istenirse her biri mümkün olduğunca farklı görüntülerle hazırlanır.</p>
-          <button className="btn primary" disabled={busy || sending || total === 0} onClick={go}>{total} videoyu üret</button>
+          <p className="muted small">Aynı fikirden birden fazla video istenirse her biri farklı görüntüler ve (kilitlemediğiniz) farklı renk, efekt, kamera hareketi ve söz stiliyle hazırlanır.</p>
+          <button className="btn primary" disabled={busy || sending || total === 0} onClick={go}>{sending ? "Gönderiliyor…" : `${total} videoyu üret`}</button>
         </>
       )}
-      {msg && <p className="small">{msg}</p>}
+      {msg && <p className="small">{msg}{batchId && <> <Link href="/uretim-merkezi">Üretim Merkezi&apos;nde izle →</Link></>}</p>}
     </div>
   );
 }
@@ -234,13 +247,16 @@ function ItemRow({ it, refresh }: { it: Item; refresh: () => void }) {
   return (
     <div className="card" style={{ padding: 10 }}>
       <div className="row" style={{ alignItems: "flex-start" }}>
-        {done
+        {done || it.durum === "elendi"
           ? <video src={`/api/uretimler/${it.id}/video`} poster={`/api/uretimler/${it.id}/kucuk-resim`} controls playsInline preload="none"
               style={{ width: 140, aspectRatio: "9 / 16", background: "#000", borderRadius: 8 }} />
           : <div style={{ width: 140, aspectRatio: "9 / 16", background: "#1b1b1e", borderRadius: 8 }} />}
         <div style={{ flex: 1, minWidth: 160 }}>
           <div className="small"><span className="badge">{ITEM_STATUS_TR[it.durum] ?? it.durum}</span> <strong>{it.fikir.baslik}</strong></div>
-          <div className="muted small">{it.arac_adi} · {GECIS_TR[String(it.ayarlar.gecis ?? "yz")] ?? ""}{it.bilgi.renk ? ` · ${String(it.bilgi.renk)}` : ""}{it.bilgi.dongu ? " · döngülü tek görüntü" : ""}</div>
+          <div className="muted small">{it.arac_adi} · {GECIS_TR[String(it.ayarlar.gecis ?? "yz")] ?? ""}{it.bilgi.dongu ? " · döngülü tek görüntü" : ""}</div>
+          <div className="muted small">{planText(it.plan, ["soz", "kanca_soz"].includes(String(it.ayarlar.yazi_kullanimi ?? "kanca_soz")))}</div>
+          {it.durum === "sirada" && it.yeniden_uretim > 0 && <div className="muted small">Kalite kontrolden kaldı; farklı görüntülerle yeniden üretilecek.</div>}
+          {(done || it.durum === "elendi") && <QualityBadge q={it.kalite} />}
           {it.is && ["queued", "running"].includes(it.is.durum) && (
             <div className="job"><div className="small">{it.is.mesaj ?? (it.is.durum === "queued" ? "sırada" : "çalışıyor")}</div>
               <div className="bar"><div style={{ width: `${Math.max(3, it.is.ilerleme)}%` }} /></div></div>)}
@@ -250,7 +266,8 @@ function ItemRow({ it, refresh }: { it: Item; refresh: () => void }) {
             {["sirada", "uretiliyor"].includes(it.durum) && <button className="btn" onClick={() => act("/iptal")}>İptal</button>}
             {["hata", "iptal"].includes(it.durum) && <button className="btn" onClick={() => act("/tekrar")}>Tekrar dene</button>}
             {done && <button className="btn" onClick={() => act("/tekrar")}>Aynı fikirden yeni varyasyon</button>}
-            {done && <a className="btn" href={`/api/uretimler/${it.id}/video?indir=true`}>İndir</a>}
+            {it.durum === "elendi" && <button className="btn" onClick={() => act("/onaya-gonder")}>Yine de onaya gönder</button>}
+            {(done || it.durum === "elendi") && <a className="btn" href={`/api/uretimler/${it.id}/video?indir=true`}>İndir</a>}
             {!["sirada", "uretiliyor"].includes(it.durum) && <button className="btn danger" onClick={() => confirm("Bu video silinsin mi?") && act("", "DELETE")}>Sil</button>}
           </div>
         </div>
@@ -265,13 +282,20 @@ export default function SongVideoPage() {
   const res = usePoll(useCallback(() => api<Project>(`/sarki-videolari/${id}`), [id]), 3000);
   const [styles, setStyles] = useState<Preset[]>([]);
   const [moods, setMoods] = useState<Preset[]>([]);
+  const [effects, setEffects] = useState<Preset[]>([]);
+  const [motions, setMotions] = useState<Preset[]>([]);
   const [msg, setMsg] = useState("");
   const [askErr, setAskErr] = useState("");
   // Seçim anında görünsün; sunucu aynı seçimi döndürünce yerel kopya bırakılır (hızlı art arda tıklamalar kaybolmaz).
   const [pending, setPending] = useState<number[] | null>(null);
   const serverSel = JSON.stringify(res.data?.secili ?? []);
   useEffect(() => { if (pending && JSON.stringify([...pending].sort((a, b) => a - b)) === serverSel) setPending(null); }, [serverSel, pending]);
-  useEffect(() => { api<Preset[]>("/stiller").then((x) => { setStyles(x.filter((p) => p.kind === "soz")); setMoods(x.filter((p) => p.kind === "renk")); }); }, []);
+  useEffect(() => {
+    api<Preset[]>("/stiller").then((x) => {
+      setStyles(x.filter((p) => p.kind === "soz")); setMoods(x.filter((p) => p.kind === "renk"));
+      setEffects(x.filter((p) => p.kind === "efekt")); setMotions(x.filter((p) => p.kind === "hareket"));
+    });
+  }, []);
   const v = res.data;
   if (!v) return res.error ? <div className="err">{res.error}</div> : <p className="muted">Yükleniyor…</p>;
   const busy = v.durum === "fikir_hazirlaniyor";
@@ -342,7 +366,7 @@ export default function SongVideoPage() {
         </>
       )}
 
-      {v.ayarlar && styles.length > 0 && <SettingsCard v={view} styles={styles} moods={moods} refresh={res.refresh} />}
+      {v.ayarlar && styles.length > 0 && <SettingsCard v={view} styles={styles} moods={moods} effects={effects} motions={motions} refresh={res.refresh} />}
       <ProduceCard v={view} busy={busy || pending !== null} refresh={res.refresh} />
 
       {items.length > 0 && (

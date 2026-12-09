@@ -116,6 +116,22 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Eski şarkı videoları yeni üretim kayıtlarına kendiliğinden taşınıyor (kararlar korunarak).
 - Telefonda (iPhone 13) baştan sona: kesit → otomatik 3 fikir → 2 seçim → 3 video (108 sn) → toplu onay. Sayfa hatası yok.
 
+## Doğrulananlar — Revizyon Aşama 2 (2026-12-09, geliştirme ortamında)
+- 70 otomatik test geçti (7'si yeni). Pixabay ve yapay zekâ testlerde taklit edildi.
+- Üretim partileri: her "üret" bir parti açar; çift tıklama/tekrar gönderim ikinci parti açmaz (istek anahtarı). Parti iptali, hatalıları tekrar deneme, varyasyonlar ayrı küçük parti.
+- Adil sıra: aynı anda sıraya giren partiler sırayla ilerler (A1, B1, A2, B2…).
+- Çeşitlilik planı (ücretsiz, yapay zekâsız): renk havası, efekt, kamera hareketi, söz stili. Seçilen değer kilitli (tüm videolarda aynı); "otomatik" olanlar her videoda farklı, ilk video fikrin önerisine uyar; aynı plan tekrarlanmaz.
+- Yeni ön ayarlar (Ayarlar'dan düzenlenir): 6 efekt (efektsiz, film greni, yumuşak parlama, ışık sızması, VHS renk kayması, titreme), 6 kamera hareketi (sabit, yakınlaşma, uzaklaşma, sola/sağa kayma, nefes). Hepsi gerçek ffmpeg ile çizilip sınandı.
+- Bit hızı sınırı (Ayarlar, 12 Mbps): gren gibi efektlerde dosya 10 kat, süre yarı yarıya azaldı.
+- Otomatik kalite kontrol (her video): çözünürlük, süre, ses var mı, siyah ekran, donuk görüntü, ses yüksekliği, ses parmak izi (şarkının o kısmıyla eşleşme ve kayma; testte aynı ses 0,93–0,99, farklı ses 0–0,14), düşük çözünürlüklü kaynak, yazının güvenli alandan taşması, yazı tipinde eksik harf, söz satırı yarıda/senkron eski (uyarı), ortak görüntü kullanan videolarda kare benzerliği, aynı plan, aynı kanca (uyarı). Kalan video bir kez farklı görüntülerle otomatik yeniden üretilir; yine kalırsa "Elenenler"e düşer, "yine de onaya gönder" ile kurtarılabilir. Eşikler Ayarlar'da.
+- Kalite kontrol gerçek bir hatayı yakaladı ve düzeltildi: kutulu kanca yazısının iç boşluğu üst güvenli alana ~20 px taşıyordu.
+- Onay Merkezi: Elenenler sekmesi, hazır red nedenleri (Ayarlar'dan liste), kalite sonucu ve plan bilgisi, iki videoyu yan yana karşılaştırma.
+- İstatistik sayfası: üretilen, onay oranı, elenme oranı, ortalama üretim süresi, maliyet; fikir/renk/stil/efekt/hareket/geçiş/tür/şarkı kırılımlarında onay oranı; red ve elenme nedenleri. Yalnızca gerçek kayıtlar.
+- Öğrenme: nedenle reddedilen videolar sonraki fikir isteğinde "bu hatalardan kaçın" olarak gider (ayar değiştirmez, harcama başlatmaz).
+- Çok sanatçı altyapısı: sanatçı tablosu (SEFO, id=1); şarkı, taslak, parti ve videolar sanatçıya bağlı. Ekranda değişiklik yok.
+- Telefonda (iPhone 13) baştan sona: efekt kilidi → çift tıklamayla 3 video (tek parti) → Üretim Merkezi'nde canlı izleme (159 sn) → 3'ü de kalite kontrolden geçti → red nedeniyle reddet, karşılaştır (tek medya kuralı çalışıyor), toplu onay → İstatistik → Ayarlar'da liste düzenleme. Sayfa hatası yok.
+- Bilerek yapılmayanlar: işlerin kaynak sınıfına göre eşzamanlılığı (şimdilik tek işçi; Runway'de gerekecek, Aşama 3), bütçe rezervasyonu (ücretli araç gelince, Aşama 3), sahne bazında yenileme (şimdilik tüm video yenilenir), fikirlerin yapay zekâyla puanlanması (yerine ücretsiz benzer-fikir uyarısı var), görüntü yapay zekâsıyla estetik puan (Aşama 4'te yerel model ve Haiku seçenekli).
+
 ## Bilinen eksikler / sonra yapılacak
 - Yol 2 Pixabay ve Claude ile GERÇEK olarak henüz denenmedi (bu ortamdan erişim yok, anahtarlar sunucuda). İlk gerçek şarkı videosu sunucuda üretilecek. Pixabay'da dikey video az olabilir; yatay olanlar ortadan kırpılıyor.
 - Yol 2 otomatik başlatma (her gün kendiliğinden üretme) henüz yok; kararlaştırıldığı gibi şimdilik yalnızca kullanıcı başlatıyor.

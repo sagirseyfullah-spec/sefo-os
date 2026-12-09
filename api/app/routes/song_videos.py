@@ -16,13 +16,14 @@ from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
-from ..models import Job, LyricsSync, ProductionItem, Song, SongSection, SongSegment, SongVideo, StylePreset, ViralFormat
-from ..songvideo import concepts, lyrics_ass, project, segment, waveform
+from ..models import Job, LyricsSync, ProductionBatch, ProductionItem, Song, SongSection, SongSegment, SongVideo, StylePreset, ViralFormat
+from ..songvideo import concepts, lyrics_ass, project, segment, variety, waveform
 from ..songvideo.render import FONTS_DIR, _filter_path
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_access)])
 DECISIONS = {"onayla": "onaylandi", "reddet": "reddedildi", "geri_al": "hazir"}
-ITEM_STATUS = ("sirada", "uretiliyor", "hazir", "onaylandi", "reddedildi", "hata", "iptal")
+ITEM_STATUS = ("sirada", "uretiliyor", "hazir", "onaylandi", "reddedildi", "elendi", "hata", "iptal")
+DONE = ("hazir", "onaylandi", "reddedildi")
 ENGINES = {"telifsiz": "Telifsiz Görüntüler", "runway": "Runway", "free_ai": "Free AI"}
 
 
@@ -72,7 +73,17 @@ def _item_out(it: ProductionItem, song_title: str | None = None, job: Job | None
         "baslama": it.started_at.isoformat() if it.started_at else None,
         "bitis_zamani": it.finished_at.isoformat() if it.finished_at else None,
         "is": _job_out(job) if job is not None else None,
+        "parti_id": it.batch_id, "plan": it.plan or {}, "kalite": _qc_out(it.qc), "yeniden_uretim": int(it.regen_count or 0),
+        "nedenler": it.decision_reasons or [],
     }
+
+
+def _qc_out(q: dict | None) -> dict | None:
+    """Kalite kontrol sonucu (kare parmak izi gibi iç veriler hariç)."""
+    if not q or "gecti" not in q:
+        return None
+    return {"gecti": q["gecti"], "sorunlar": q.get("sorunlar") or [], "olcumler": q.get("olcumler") or {},
+            "kapali": bool(q.get("kapali")), "gecmis": [{"sorunlar": h.get("sorunlar") or []} for h in q.get("gecmis") or []]}
 
 
 def _out(v: SongVideo, song: Song | None, s: Session | None = None) -> dict:
@@ -83,6 +94,7 @@ def _out(v: SongVideo, song: Song | None, s: Session | None = None) -> dict:
         "secili": [i for i in (v.selected or []) if i < len(ideas)], "icerik_turu": v.content_type or "lyrics",
         "kesit_id": v.segment_id, "hata": v.error, "olusturma": v.created_at.isoformat() if v.created_at else None,
     }
+    d["benzer_fikirler"] = similar_ideas(ideas)
     if s is not None:
         d["ayarlar"] = project.merged(d["icerik_turu"], v.settings, _cfg(s))
         ai = concepts.ai_settings(s)
@@ -91,6 +103,25 @@ def _out(v: SongVideo, song: Song | None, s: Session | None = None) -> dict:
         items = s.scalars(select(ProductionItem).where(ProductionItem.project_id == v.id).order_by(ProductionItem.id.desc())).all()
         d["uretimler"] = [_item_out(it, song.title if song else None, _job(s, "uretim_ogesi", "item_id", it.id)) for it in items]
     return d
+
+
+def _words(idea: dict) -> set[str]:
+    txt = " ".join([idea.get("baslik", ""), idea.get("fikir", ""), idea.get("atmosfer", ""), *idea.get("sahneler", []),
+                    *idea.get("arama_kelimeleri", [])]).lower()
+    return {w for w in "".join(c if c.isalnum() else " " for c in txt).split() if len(w) > 3}
+
+
+def similar_ideas(ideas: list[dict], threshold: float = 0.45) -> dict[str, int]:
+    """Birbirine çok benzeyen fikirler (kelime örtüşmesi): {"<sonraki fikir>": <benzediği önceki fikir>}. Ücretsiz, yapay zekâ yok."""
+    sets = [_words(x) for x in ideas]
+    out: dict[str, int] = {}
+    for j in range(len(sets)):
+        for i in range(j):
+            a, b = sets[i], sets[j]
+            if a and b and len(a & b) / len(a | b) >= threshold:
+                out[str(j)] = i
+                break
+    return out
 
 
 def _get(s: Session, vid: int) -> SongVideo:
@@ -309,6 +340,8 @@ class SettingsIn(BaseModel):
     yazi_kullanimi: str | None = Field(default=None, pattern="^(soz|kanca|kanca_soz|yok)$")
     kanca_tum_video: bool | None = None
     kurgu_yogunlugu: str | None = Field(default=None, pattern="^(otomatik|sakin|orta|hizli)$")
+    efekt: str | None = Field(default=None, max_length=120)
+    hareket: str | None = Field(default=None, max_length=120)
 
 
 class PatchIn(BaseModel):
@@ -348,6 +381,9 @@ def patch_video(vid: int, body: PatchIn, request: Request, s: Session = Depends(
             if k == "renk_havasi" and val not in (None, "otomatik"):
                 if s.scalar(select(StylePreset.id).where(StylePreset.kind == "renk", StylePreset.name == val)) is None:
                     raise HTTPException(422, "Renk havası bulunamadı")
+            if k in ("efekt", "hareket") and val not in (None, "otomatik"):
+                if s.scalar(select(StylePreset.id).where(StylePreset.kind == k, StylePreset.name == val)) is None:
+                    raise HTTPException(422, f"{'Efekt' if k == 'efekt' else 'Kamera hareketi'} bulunamadı")
             if k == "soz_ayarlari" and val is not None:
                 val = {kk: vv for kk, vv in val.items() if kk in project.SOZ_OVERRIDES}
             new[k] = val
@@ -462,11 +498,42 @@ def pick_idea(vid: int, body: PickIn, request: Request, s: Session = Depends(get
 class ProduceIn(BaseModel):
     adetler: dict[str, int] | None = None     # {"<fikir sırası>": adet}; verilmezse seçili her fikirden 1
     arac: str = Field(default="telifsiz", pattern="^(telifsiz)$")
+    istek_anahtari: str | None = Field(default=None, min_length=8, max_length=64)   # aynı istek iki kez parti açmasın
+
+
+def _new_items(s: Session, batch: ProductionBatch, entries: list[tuple[int | None, dict, int]], settings: dict,
+               base: dict, who: str | None, previous_by_idea: dict | None = None) -> list[int]:
+    """entries: (fikir sırası, fikir, adet). Her video için çeşitlilik planı çıkarılır ve iş adil sırayla kuyruğa girer."""
+    cfg = _cfg(s)
+    opts = variety.options(s)
+    ids, k = [], 0
+    for idx, idea, n in entries:
+        prev = (previous_by_idea or {}).get(idx)
+        if prev is None:
+            prev = variety.existing_plans(s, base.get("project_id"), idx)
+        plans = variety.make_plans(opts, settings, idea, n, prev, vary=bool(cfg.get("cesitlilik_acik", True)),
+                                   seed=batch.id * 1009 + (idx or 0))
+        for plan in plans:
+            it = ProductionItem(**base, batch_id=batch.id, idea_index=idx, idea=idea, settings=settings, plan=plan,
+                                status="sirada", created_by=who)
+            s.add(it)
+            s.flush()
+            queue.enqueue(s, "uretim_ogesi", {"item_id": it.id, "parti_id": batch.id, "adil_sira": k}, created_by=who)
+            ids.append(it.id)
+            k += 1
+    batch.total = len(ids)
+    return ids
 
 
 @router.post("/sarki-videolari/{vid}/uret")
 def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(get_session)) -> dict:
-    """Seçili fikirlerin her biri için (istenen adet kadar) ayrı video üretimi başlatır. Telifsiz görüntülerle üretim ücretsizdir."""
+    """Seçili fikirlerin her biri için (istenen adet kadar) ayrı video üretimi başlatır: bir üretim partisi.
+    Aynı istek anahtarıyla ikinci kez gelirse yeni parti açılmaz (çift tıklama). Telifsiz görüntülerle üretim ücretsizdir."""
+    if body.istek_anahtari:
+        old = s.scalar(select(ProductionBatch).where(ProductionBatch.request_key == body.istek_anahtari))
+        if old is not None:
+            ids = list(s.scalars(select(ProductionItem.id).where(ProductionItem.batch_id == old.id)))
+            return {"parti_id": old.id, "uretimler": ids, "toplam": len(ids), "tahmini_maliyet_usd": 0.0, "tekrar": True}
     v = _get(s, vid)
     if v.status in BUSY:
         raise HTTPException(409, "Yapay zekâ düşünürken üretim başlatılamaz")
@@ -483,18 +550,17 @@ def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(ge
         if counts[i] and not ideas[i].get("arama_kelimeleri"):
             raise HTTPException(422, f"{i + 1}. fikirde en az bir görüntü arama kelimesi olmalı")
     settings = project.merged(v.content_type or "lyrics", v.settings, cfg)
-    created = []
-    for i in sel:
-        for _ in range(counts[i]):
-            it = ProductionItem(project_id=v.id, song_id=v.song_id, start=v.start, end=v.end, content_type=v.content_type or "lyrics",
-                                engine=body.arac, idea_index=i, idea=ideas[i], settings=settings, status="sirada",
-                                created_by=actor(request))
-            s.add(it)
-            s.flush()
-            queue.enqueue(s, "uretim_ogesi", {"item_id": it.id}, created_by=actor(request))
-            created.append(it.id)
-    audit(s, request, "sarki_videosu_uret", {"video_id": vid, "adet": len(created)})
-    return {"uretimler": created, "toplam": len(created), "tahmini_maliyet_usd": 0.0}
+    batch = ProductionBatch(artist_id=v.artist_id, project_id=v.id, song_id=v.song_id, request_key=body.istek_anahtari,
+                            content_type=v.content_type or "lyrics", engine=body.arac,
+                            requested={str(i): counts[i] for i in sel if counts[i]}, start=v.start, end=v.end,
+                            created_by=actor(request))
+    s.add(batch)
+    s.flush()
+    base = {"artist_id": v.artist_id, "project_id": v.id, "song_id": v.song_id, "start": v.start, "end": v.end,
+            "content_type": v.content_type or "lyrics", "engine": body.arac}
+    created = _new_items(s, batch, [(i, ideas[i], counts[i]) for i in sel if counts[i]], settings, base, actor(request))
+    audit(s, request, "sarki_videosu_uret", {"video_id": vid, "parti_id": batch.id, "adet": len(created)})
+    return {"parti_id": batch.id, "uretimler": created, "toplam": len(created), "tahmini_maliyet_usd": 0.0}
 
 
 @router.delete("/sarki-videolari/{vid}")
@@ -557,6 +623,7 @@ def get_item(iid: int, s: Session = Depends(get_session)) -> dict:
 class DecisionIn(BaseModel):
     karar: str = Field(pattern="^(onayla|reddet|geri_al)$")
     not_: str | None = Field(default=None, alias="not", max_length=1000)
+    nedenler: list[str] | None = Field(default=None, max_length=10)
 
 
 @router.post("/uretimler/{iid}/karar")
@@ -566,8 +633,20 @@ def decide_item(iid: int, body: DecisionIn, request: Request, s: Session = Depen
         raise HTTPException(409, "Video henüz hazır değil")
     it.status = DECISIONS[body.karar]
     it.decision_note = body.not_
+    it.decision_reasons = [x.strip()[:120] for x in (body.nedenler or []) if x.strip()] if body.karar != "geri_al" else None
     it.decided_by, it.decided_at = (actor(request), datetime.now(timezone.utc)) if body.karar != "geri_al" else (None, None)
-    audit(s, request, f"uretim_{body.karar}", {"uretim_id": iid, "not": body.not_})
+    audit(s, request, f"uretim_{body.karar}", {"uretim_id": iid, "not": body.not_, "nedenler": it.decision_reasons})
+    return {"durum": it.status}
+
+
+@router.post("/uretimler/{iid}/onaya-gonder")
+def send_to_review(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Kalite kontrolden kalan (Elenenler) videoyu yine de Onay Merkezi'ne gönderir."""
+    it = _item(s, iid)
+    if it.status != "elendi" or not it.output_path:
+        raise HTTPException(409, "Yalnızca elenen videolar onaya gönderilebilir")
+    it.status = "hazir"
+    audit(s, request, "uretim_onaya_gonder", {"uretim_id": iid})
     return {"durum": it.status}
 
 
@@ -595,17 +674,20 @@ def retry_item(iid: int, request: Request, s: Session = Depends(get_session)) ->
         raise HTTPException(409, "Bu video zaten sırada")
     if it.status in ("hata", "iptal"):
         it.status, it.error, it.started_at, it.finished_at = "sirada", None, None, None
-        queue.enqueue(s, "uretim_ogesi", {"item_id": iid}, created_by=actor(request))
+        queue.enqueue(s, "uretim_ogesi", {"item_id": iid, "parti_id": it.batch_id, "adil_sira": 0}, created_by=actor(request))
         audit(s, request, "uretim_tekrar", {"uretim_id": iid})
-        return {"uretim_id": iid}
-    new = ProductionItem(project_id=it.project_id, song_id=it.song_id, start=it.start, end=it.end, content_type=it.content_type,
-                         engine=it.engine, model=it.model, idea_index=it.idea_index, idea=it.idea, settings=it.settings,
-                         status="sirada", created_by=actor(request))
-    s.add(new)
+        return {"uretim_id": iid, "parti_id": it.batch_id}
+    batch = ProductionBatch(artist_id=it.artist_id, project_id=it.project_id, song_id=it.song_id, kind="varyasyon",
+                            content_type=it.content_type, engine=it.engine, requested={str(it.idea_index): 1},
+                            start=it.start, end=it.end, created_by=actor(request))
+    s.add(batch)
     s.flush()
-    queue.enqueue(s, "uretim_ogesi", {"item_id": new.id}, created_by=actor(request))
-    audit(s, request, "uretim_varyasyon", {"uretim_id": iid, "yeni_id": new.id})
-    return {"uretim_id": new.id}
+    base = {"artist_id": it.artist_id, "project_id": it.project_id, "song_id": it.song_id, "start": it.start, "end": it.end,
+            "content_type": it.content_type, "engine": it.engine, "model": it.model}
+    prev = variety.existing_plans(s, it.project_id, it.idea_index) if it.project_id else [it.plan or {}]
+    ids = _new_items(s, batch, [(it.idea_index, it.idea, 1)], it.settings or {}, base, actor(request), {it.idea_index: prev})
+    audit(s, request, "uretim_varyasyon", {"uretim_id": iid, "yeni_id": ids[0]})
+    return {"uretim_id": ids[0], "parti_id": batch.id}
 
 
 @router.delete("/uretimler/{iid}")

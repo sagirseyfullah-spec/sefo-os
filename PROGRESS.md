@@ -59,6 +59,14 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - 63 test geçti; telefonda baştan sona denendi. Yerel yapay zekâ hâlâ sunucuda gerçek olarak denenmedi.
 - **Sıradaki (onay bekliyor):** Aşama 2 — Üretim Merkezi, kalıcı kuyruk ekranı, çeşitlilik, kalite kontrol, istatistik.
 
+## Revizyon — Aşama 2 tamam (2026-12-09, sunucuya henüz kurulmadı)
+- Üretim Merkezi: partiler, canlı ilerleme, toplu iptal, hatalıları tekrar; çift tıklama korumalı; adil sıra.
+- Çeşitlilik: renk/efekt/kamera hareketi/söz stili her videoda farklı; seçilen değer kilitli. 6 efekt + 6 kamera hareketi (Ayarlar'dan düzenlenir).
+- Otomatik kalite kontrol (teknik, ses parmak izi, yazı taşması, eksik harf, benzerlik); kalan video bir kez yeniden üretilir, sonra Elenenler'e düşer.
+- Onay Merkezi: red nedenleri, karşılaştırma, Elenenler. İstatistik sayfası. Red nedenleri sonraki fikirlerde dikkate alınır. Çok sanatçı altyapısı.
+- 70 test geçti; telefonda baştan sona denendi.
+- **Sıradaki (onay bekliyor):** Aşama 3 — Runway (önce sahte servisle; gerçek deneme yalnızca onayla, 1–2 $ tavan).
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

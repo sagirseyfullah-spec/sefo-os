@@ -4,6 +4,8 @@
 - Birden çok işçi aynı işi alamaz (FOR UPDATE SKIP LOCKED).
 - Hata olursa iş, ayarlardaki bekleme süresiyle (her denemede katlanarak) tekrar kuyruğa girer.
 - Yanıt vermeyen (kalp atışı kesilen) işler yeniden kuyruğa alınır.
+- Adil sıra: toplu üretimde her videonun işi partideki sırasını taşır (payload "adil_sira"); böylece aynı anda
+  sıraya giren birden çok partinin videoları sırayla (1. partinin 1.si, 2. partinin 1.si, …) üretilir.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -41,7 +43,7 @@ def claim_next(s: Session) -> Job | None:
         WHERE id = (
             SELECT id FROM jobs
             WHERE status='queued' AND run_after <= now()
-            ORDER BY priority, id
+            ORDER BY priority, COALESCE((payload->>'adil_sira')::int, 0), id
             FOR UPDATE SKIP LOCKED
             LIMIT 1
         )

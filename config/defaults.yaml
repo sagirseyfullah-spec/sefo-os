@@ -42,6 +42,7 @@ settings:
       fps: {value: 30, label: "Kare hızı"}
       ses_hedef_lufs: {value: -14, label: "Ses yüksekliği hedefi (LUFS)"}
       video_kalite_crf: {value: 18, label: "Görüntü kalitesi (düşük sayı = daha kaliteli, 16–23)"}
+      azami_bit_hizi_mbps: {value: 12, label: "Video en yüksek bit hızı (Mbps; gren gibi efektlerde dosya ve süre şişmesin, 0 = sınırsız)"}
 
   yapay_zeka:
     label: "Yapay zekâ ve gizlilik"
@@ -129,6 +130,27 @@ settings:
       ses_cikis_yumusatma_saniye: {value: 0.6, label: "Ses sonunda yumuşatma (saniye)"}
       fikir_sayisi: {value: 3, label: "Yapay zekâ her seferinde kaç fikir önersin"}
       fikir_dusunme_seviyesi: {value: "medium", label: "Claude düşünme seviyesi (low, medium, high) — yüksek = daha iyi ama daha pahalı"}
+      cesitlilik_acik: {value: true, label: "Otomatik bırakılan renk/efekt/hareket/söz stili her videoda farklı seçilsin (çeşitlilik)"}
+
+  kalite_kontrol:
+    label: "Otomatik kalite kontrol"
+    values:
+      acik: {value: true, label: "Her video Onay Merkezi'ne düşmeden önce otomatik kontrol edilsin"}
+      azami_otomatik_yenileme: {value: 1, label: "Kontrolden kalan video kaç kez otomatik yeniden üretilsin (sonra Elenenler'e düşer)"}
+      sure_toleransi_saniye: {value: 0.25, label: "Video süresi en fazla kaç saniye sapabilir"}
+      siyah_kare_en_fazla_saniye: {value: 0.6, label: "Siyah ekran en fazla kaç saniye olabilir"}
+      donma_en_fazla_saniye: {value: 4, label: "Görüntü en fazla kaç saniye donuk kalabilir"}
+      ses_lufs_toleransi: {value: 2, label: "Ses yüksekliği hedeften en fazla kaç LUFS sapabilir"}
+      ses_eslesme_esigi: {value: 0.7, label: "Videodaki ses şarkının o kısmıyla en az bu oranda eşleşmeli (0–1)"}
+      ses_kayma_en_fazla_ms: {value: 80, label: "Ses ile şarkı arasında en fazla kaç milisaniye kayma olabilir"}
+      kaynak_en_dusuk_yuzde: {value: 37.5, label: "Hazır görüntü dikey kırpıldıktan sonra video yüksekliğinin en az yüzde kaçı kadar çözünürlükte olmalı (altı bulanık görünür; 1920 px videoda %37,5 = 720 px)"}
+      guvenli_alan_toleransi_yuzde: {value: 1, label: "Yazı güvenli alanın en fazla yüzde kaç dışına taşabilir"}
+      benzerlik_esigi: {value: 8, label: "İki video bu kadar ya da daha benzerse 'çok benzer' sayılır (0–64; düşük = yalnızca neredeyse aynılar)"}
+
+  onay:
+    label: "Onay Merkezi"
+    values:
+      red_nedenleri: {value: ["Renk/atmosfer kötü", "Yazı okunmuyor", "Görüntü konuyla ilgisiz", "Görüntü kalitesi düşük", "Kurgu çok hızlı", "Kurgu çok yavaş", "Sözler yanlış zamanda", "Fikir zayıf", "Sanatçı imajına uymuyor"], label: "Reddederken seçilebilecek hazır nedenler (her satıra bir neden)"}
 
 # Stil ön ayarları: söz görünümü ve kurgu tarzı. Ayarlar ekranından çoğaltılıp düzenlenebilir.
 presets:
@@ -246,6 +268,58 @@ presets:
     kind: "renk"
     surum: 3
     params: {parlaklik: -0.02, kontrast: 1.35, doygunluk: 1.05, sicaklik: 0, gren: 0.1, vinyet: 1}
+
+  # --- Efektler (surum 4): tüm videoya uygulanır. tur: yok, gren, parlama, isik_sizmasi, kromatik, titreme; siddet 0..1 ---
+  - name: "Efektsiz"
+    kind: "efekt"
+    surum: 4
+    params: {tur: "yok", siddet: 0}
+  - name: "Film greni"
+    kind: "efekt"
+    surum: 4
+    params: {tur: "gren", siddet: 0.5}
+  - name: "Yumuşak parlama"
+    kind: "efekt"
+    surum: 4
+    params: {tur: "parlama", siddet: 0.5}
+  - name: "Işık sızması"
+    kind: "efekt"
+    surum: 4
+    params: {tur: "isik_sizmasi", siddet: 0.5, renk: "#FF8A3D"}
+  - name: "Renk kayması (VHS)"
+    kind: "efekt"
+    surum: 4
+    params: {tur: "kromatik", siddet: 0.5}
+  - name: "Hafif titreme"
+    kind: "efekt"
+    surum: 4
+    params: {tur: "titreme", siddet: 0.4}
+  # --- Kamera hareketleri (surum 4): her görüntüye uygulanır. tur: yok, yakinlas, uzaklas, sola, saga, nefes
+  # (yakınlaş/uzaklaş sırayla); miktar 0..0.25 (görüntünün ne kadar büyüyeceği) ---
+  - name: "Sabit kadraj"
+    kind: "hareket"
+    surum: 4
+    params: {tur: "yok", miktar: 0}
+  - name: "Yavaş yakınlaşma"
+    kind: "hareket"
+    surum: 4
+    params: {tur: "yakinlas", miktar: 0.08}
+  - name: "Yavaş uzaklaşma"
+    kind: "hareket"
+    surum: 4
+    params: {tur: "uzaklas", miktar: 0.08}
+  - name: "Sola kayma"
+    kind: "hareket"
+    surum: 4
+    params: {tur: "sola", miktar: 0.08}
+  - name: "Sağa kayma"
+    kind: "hareket"
+    surum: 4
+    params: {tur: "saga", miktar: 0.08}
+  - name: "Nefes (yakınlaş-uzaklaş)"
+    kind: "hareket"
+    surum: 4
+    params: {tur: "nefes", miktar: 0.06}
 
 viral_formatlar:
   - name: "POV: tek cümlelik durum"

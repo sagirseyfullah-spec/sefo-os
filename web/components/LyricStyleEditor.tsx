@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
-export type Preset = { id: number; name: string; kind: "soz" | "kurgu" | "renk"; params: Record<string, unknown> };
+export type Preset = { id: number; name: string; kind: "soz" | "kurgu" | "renk" | "efekt" | "hareket"; params: Record<string, unknown> };
 type Options = { yazi_tipleri: string[]; animasyonlar: string[]; konumlar: string[]; varsayilan: Record<string, unknown> };
 
 export const ANIM_TR: Record<string, string> = {

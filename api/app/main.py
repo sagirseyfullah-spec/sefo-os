@@ -17,7 +17,7 @@ from .db import get_session
 from .jobs import queue
 from .jobs import registry  # noqa: F401 — iş türlerini kaydeder
 from .jobs.handlers import HANDLERS, LABELS
-from .routes import clips as clip_routes, drive as drive_routes, media, song_videos, songs, uploads
+from .routes import clips as clip_routes, drive as drive_routes, media, production, song_videos, songs, uploads
 from .models import AppSetting, AuditLog, CostEntry, Job, StylePreset
 from .startup import init_db
 
@@ -116,6 +116,10 @@ def settings_update(key: str, body: SettingUpdate, request: Request, s: Session 
             raise HTTPException(422, "Bu ayar bir sayı olmalı")
     elif isinstance(old, str) and not isinstance(body.deger, str):
         raise HTTPException(422, "Bu ayar bir metin olmalı")
+    elif isinstance(old, list):
+        if not isinstance(body.deger, list) or not all(isinstance(x, str) for x in body.deger):
+            raise HTTPException(422, "Bu ayar bir liste olmalı")
+        body.deger = [x.strip()[:120] for x in body.deger if x.strip()][:50]
     row.value = body.deger
     _audit(s, request, "ayar_degisti", {"anahtar": key, "eski": old, "yeni": body.deger})
     return {"anahtar": key, "deger": row.value}
@@ -125,7 +129,7 @@ def settings_update(key: str, body: SettingUpdate, request: Request, s: Session 
 
 class PresetIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    kind: str = Field(pattern="^(soz|kurgu|renk)$")
+    kind: str = Field(pattern="^(soz|kurgu|renk|efekt|hareket)$")
     params: dict
 
 
@@ -258,3 +262,4 @@ app.include_router(media.router)
 app.include_router(drive_routes.router)
 app.include_router(clip_routes.router)
 app.include_router(song_videos.router)
+app.include_router(production.router)

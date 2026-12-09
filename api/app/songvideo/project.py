@@ -27,6 +27,8 @@ def defaults(content_type: str, cfg: dict) -> dict:
         "yazi_kullanimi": "kanca_soz" if content_type == "lyrics" else str(cfg.get("ai_varsayilan_yazi", "kanca")),
         "kanca_tum_video": content_type != "lyrics" and bool(cfg.get("ai_kanca_tum_video", True)),
         "kurgu_yogunlugu": "otomatik",
+        "efekt": "otomatik",             # "otomatik" = her videoda farklı; ad verilirse o efekt kilitli
+        "hareket": "otomatik",           # kamera hareketi; aynı kural
     }
 
 

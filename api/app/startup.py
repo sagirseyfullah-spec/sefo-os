@@ -26,6 +26,21 @@ MIGRATIONS = [
     "ALTER TABLE song_videos ADD COLUMN IF NOT EXISTS segment_id INTEGER REFERENCES song_segments(id) ON DELETE SET NULL",
     # vuruş bazlı eski ayarın yerini ölçü bazlı "varsayilan_gecis" aldı
     "DELETE FROM app_settings WHERE key = 'sarki_videosu.varsayilan_kesme_vurus'",
+    # Aşama 2: çok sanatçı altyapısı (şimdilik tek sanatçı: id=1), üretim partileri, plan ve kalite kontrol
+    "INSERT INTO artists (id, name) VALUES (1, 'SEFO') ON CONFLICT (id) DO NOTHING",
+    "SELECT setval(pg_get_serial_sequence('artists', 'id'), (SELECT MAX(id) FROM artists))",
+    "ALTER TABLE songs ADD COLUMN IF NOT EXISTS artist_id INTEGER NOT NULL DEFAULT 1 REFERENCES artists(id)",
+    "ALTER TABLE song_videos ADD COLUMN IF NOT EXISTS artist_id INTEGER NOT NULL DEFAULT 1 REFERENCES artists(id)",
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS artist_id INTEGER NOT NULL DEFAULT 1 REFERENCES artists(id)",
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS batch_id INTEGER REFERENCES production_batches(id) ON DELETE SET NULL",
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS plan JSONB",
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS qc JSONB",
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS regen_count INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS decision_reasons JSONB",
+    "CREATE INDEX IF NOT EXISTS ix_songs_artist_id ON songs (artist_id)",
+    "CREATE INDEX IF NOT EXISTS ix_song_videos_artist_id ON song_videos (artist_id)",
+    "CREATE INDEX IF NOT EXISTS ix_production_items_artist_id ON production_items (artist_id)",
+    "CREATE INDEX IF NOT EXISTS ix_production_items_batch_id ON production_items (batch_id)",
 ]
 
 

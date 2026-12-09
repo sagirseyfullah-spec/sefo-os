@@ -303,7 +303,7 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
 
     assert worker.run_one() is True
     a = c.get(f"/api/uretimler/{first['id']}").json()
-    assert a["durum"] == "hazir", a
+    assert a["durum"] == "hazir", a["kalite"]
     assert a["is"]["durum"] == "succeeded" and a["bilgi"]["olcu_basi"] == 2 and a["bilgi"]["renk"] == "Gece mavisi"
     assert {g["id"] for g in a["goruntuler"]} == {100, 101, 200} and all(g["kaynak"] == "Pixabay" for g in a["goruntuler"])
     assert a["bilgi"]["stil"] == "Kalın sarı vurgu" and a["bilgi"]["soz_satiri"] >= 2 and a["bilgi"]["plan_sayisi"] >= 3
@@ -331,9 +331,21 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
     # Görüntü hiç değişmesin: tek görüntü, kısa olduğu için fark edilmeyen döngü
     c.patch(f"/api/sarki-videolari/{vid}", json={"secili": [2], "ayarlar": {"gecis": "yok", "renk_havasi": "Siyah-beyaz"}})
     r = c.post(f"/api/sarki-videolari/{vid}/uret", json={}).json()
+    assert r["parti_id"] and r["toplam"] == 1
     worker.run_one()
     one = c.get(f"/api/uretimler/{r['uretimler'][0]}").json()
-    assert one["durum"] == "hazir" and one["bilgi"]["plan_sayisi"] == 1 and one["bilgi"]["dongu"] is True, one
+    # Bu fikir için başka görüntü yok: aynı görüntüyü kullanan #3'e çok benzer → kalite kontrol bir kez yeniden üretir
+    codes = lambda x: {p["kod"] for p in (x["kalite"] or {}).get("sorunlar", [])}  # noqa: E731
+    assert one["durum"] == "sirada" and one["yeniden_uretim"] == 1 and "cok_benzer" in codes(one), codes(one)
+    assert "soz_yarida" in codes(one)   # uyarı: kesit bir söz satırının ortasından başlıyor
+    worker.run_one()
+    one = c.get(f"/api/uretimler/{one['id']}").json()
+    assert one["durum"] == "elendi" and len(one["kalite"]["gecmis"]) == 2 and not one["kalite"]["gecti"]
+    assert one["id"] in [x["id"] for x in c.get("/api/uretimler?durum=elendi").json()["ogeler"]]
+    assert c.post(f"/api/uretimler/{one['id']}/karar", json={"karar": "onayla"}).status_code == 409
+    assert c.post(f"/api/uretimler/{one['id']}/onaya-gonder").json()["durum"] == "hazir"
+    one = c.get(f"/api/uretimler/{one['id']}").json()
+    assert one["durum"] == "hazir" and one["bilgi"]["plan_sayisi"] == 1 and one["bilgi"]["dongu"] is True
     assert one["bilgi"]["renk"] == "Siyah-beyaz" and one["ayarlar"]["gecis"] == "yok"
     f.write_bytes(c.get(f"/api/uretimler/{one['id']}/video").content)
     dur = float(json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(f)],
@@ -433,7 +445,7 @@ def test_new_presets_reach_existing_installs(c):  # noqa: F811
         settings_store.seed_defaults(s)
     with session_scope() as s:
         names = [p.name for p in s.scalars(select(StylePreset))]
-        assert len(names) == 20 and "Poster (Bebas)" in names and "Gece mavisi" in names
+        assert len(names) == 32 and "Poster (Bebas)" in names and "Gece mavisi" in names and "Işık sızması" in names and "Sola kayma" in names
         assert s.get(StylePreset, kept_id).params["renk"] == "#123456"  # kullanıcı değişikliği korunur
         # Kullanıcı bir stili silerse geri gelmez
         s.delete(s.scalar(select(StylePreset).where(StylePreset.name == "Daktilo")))

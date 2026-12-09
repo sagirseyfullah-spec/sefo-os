@@ -119,8 +119,24 @@ class Upload(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class Artist(Base):
+    """Sanatçı. Şimdilik tek sanatçı (SEFO, id=1); ileride birden çok sanatçı için kayıtlar sanatçıya bağlanır."""
+
+    __tablename__ = "artists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def _artist_fk() -> Mapped[int]:
+    return mapped_column(ForeignKey("artists.id"), default=1, server_default="1", index=True)
+
+
 class Song(Base):
     __tablename__ = "songs"
+
+    artist_id: Mapped[int] = _artist_fk()
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     title: Mapped[str] = mapped_column(String(200), index=True)
@@ -277,6 +293,8 @@ class SongVideo(Base):
 
     __tablename__ = "song_videos"
 
+    artist_id: Mapped[int] = _artist_fk()
+
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
     start: Mapped[float] = mapped_column(Float)
@@ -319,15 +337,42 @@ class SongSegment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ProductionBatch(Base):
+    """Tek seferde başlatılan üretim partisi (bir projenin seçili fikirleri × adetler)."""
+
+    __tablename__ = "production_batches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    artist_id: Mapped[int] = _artist_fk()
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("song_videos.id", ondelete="SET NULL"), index=True)
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    request_key: Mapped[str | None] = mapped_column(String(64), unique=True)   # aynı istek iki kez parti açmasın
+    kind: Mapped[str] = mapped_column(String(16), default="uretim")             # uretim | varyasyon
+    content_type: Mapped[str] = mapped_column(String(20), default="lyrics")
+    engine: Mapped[str] = mapped_column(String(20), default="telifsiz")
+    requested: Mapped[dict | None] = mapped_column(Json)    # {"<fikir sırası>": adet}
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    start: Mapped[float] = mapped_column(Float, default=0.0)
+    end: Mapped[float] = mapped_column(Float, default=0.0)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
 class ProductionItem(Base):
     """Üretilen tek bir video (bir fikir × bir üretim aracı). Toplu üretimin ve Onay Merkezi'nin birimi.
 
-    status: sirada | uretiliyor | hazir (onay bekliyor) | onaylandi | reddedildi | hata | iptal
+    status: sirada | uretiliyor | hazir (onay bekliyor) | onaylandi | reddedildi | elendi (kalite kontrolden kaldı) | hata | iptal
     """
 
     __tablename__ = "production_items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    artist_id: Mapped[int] = _artist_fk()
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("production_batches.id", ondelete="SET NULL"), index=True)
+    plan: Mapped[dict | None] = mapped_column(Json)       # çeşitlilik planı: renk, efekt, hareket, stil
+    qc: Mapped[dict | None] = mapped_column(Json)         # otomatik kalite kontrol sonucu
+    regen_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")   # kalite kontrol sonrası yeniden üretim sayısı
+    decision_reasons: Mapped[list | None] = mapped_column(Json)   # red/onay nedenleri (hazır listeden)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("song_videos.id", ondelete="SET NULL"), index=True)
     song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
     start: Mapped[float] = mapped_column(Float)

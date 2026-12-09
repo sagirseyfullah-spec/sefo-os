@@ -6,7 +6,7 @@ import LyricStyleEditor from "@/components/LyricStyleEditor";
 
 type Setting = { anahtar: string; deger: unknown; aciklama: string };
 type Section = { bolum: string; baslik: string; ayarlar: Setting[] };
-type Preset = { id: number; name: string; kind: "soz" | "kurgu" | "renk"; params: Record<string, unknown> };
+type Preset = { id: number; name: string; kind: "soz" | "kurgu" | "renk" | "efekt" | "hareket"; params: Record<string, unknown> };
 
 function SettingField({ s }: { s: Setting }) {
   const [val, setVal] = useState<unknown>(s.deger);
@@ -23,6 +23,12 @@ function SettingField({ s }: { s: Setting }) {
         <option value="true">Açık</option><option value="false">Kapalı</option>
       </select>
     );
+  } else if (Array.isArray(s.deger)) {
+    // Liste ayarı (ör. hazır red nedenleri): her satıra bir değer
+    const text = Array.isArray(val) ? (val as string[]).join("\n") : String(val ?? "");
+    input = <textarea className="input" rows={Math.min(10, Math.max(3, (s.deger as unknown[]).length + 1))} value={text}
+      onChange={(e) => setVal(e.target.value)}
+      onBlur={() => { const list = (typeof val === "string" ? val : text).split("\n").map((x) => x.trim()).filter(Boolean); setVal(list); save(list); }} />;
   } else if (typeof s.deger === "number") {
     input = <input className="input" type="number" step="any" value={String(val)} onChange={(e) => setVal(e.target.value)}
       onBlur={() => { const n = Number(val); if (Number.isFinite(n) && n !== s.deger) save(n); }} />;
@@ -41,6 +47,19 @@ function SettingField({ s }: { s: Setting }) {
   );
 }
 
+const KIND_TR: Record<string, string> = {
+  soz: "Söz görünümü", renk: "Renk havası", efekt: "Efekt", hareket: "Kamera hareketi", kurgu: "Kurgu tarzı",
+};
+
+// Efekt ve hareket türleri sunucunun desteklediği işlemlerdir (görünüm değeri değil); değerleri (şiddet, miktar) serbesttir.
+const TUR_OPTS: Record<string, [string, string][]> = {
+  efekt: [["yok", "Yok"], ["gren", "Film greni"], ["parlama", "Yumuşak parlama"], ["isik_sizmasi", "Işık sızması"],
+    ["kromatik", "Renk kayması (VHS)"], ["titreme", "Hafif titreme"]],
+  hareket: [["yok", "Sabit kadraj"], ["yakinlas", "Yavaş yakınlaşma"], ["uzaklas", "Yavaş uzaklaşma"], ["sola", "Sola kayma"],
+    ["saga", "Sağa kayma"], ["nefes", "Nefes (yakınlaş-uzaklaş)"]],
+};
+const KEY_TR: Record<string, string> = { tur: "tür", siddet: "şiddet (0–1)", miktar: "miktar (0–0,25)" };
+
 function PresetEditor({ p, onChange }: { p: Preset; onChange: () => void }) {
   const [name, setNameV] = useState(p.name);
   const [params, setParams] = useState<Record<string, unknown>>(p.params);
@@ -57,13 +76,16 @@ function PresetEditor({ p, onChange }: { p: Preset; onChange: () => void }) {
   const del = async () => { if (confirm(`"${p.name}" silinsin mi?`)) { await api(`/stiller/${p.id}`, { method: "DELETE" }); onChange(); } };
   return (
     <details className="card" style={{ padding: 14 }}>
-      <summary style={{ cursor: "pointer" }}><strong>{p.name}</strong> <span className="muted small">· {p.kind === "soz" ? "Söz görünümü" : p.kind === "renk" ? "Renk havası" : "Kurgu tarzı"}</span></summary>
+      <summary style={{ cursor: "pointer" }}><strong>{p.name}</strong> <span className="muted small">· {KIND_TR[p.kind] ?? p.kind}</span></summary>
       <div style={{ marginTop: 12 }}>
         <div className="field"><label>Ad</label><input className="input" value={name} onChange={(e) => setNameV(e.target.value)} /></div>
         {Object.entries(params).map(([k, v]) => (
           <div className="field" key={k}>
-            <label>{k.replaceAll("_", " ")}</label>
-            {k.includes("renk") && typeof v === "string" && v.startsWith("#")
+            <label>{KEY_TR[k] ?? k.replaceAll("_", " ")}</label>
+            {k === "tur" && TUR_OPTS[p.kind]
+              ? <select className="input" value={String(v)} onChange={(e) => set(k, e.target.value)}>
+                  {TUR_OPTS[p.kind].map(([x, l]) => <option key={x} value={x}>{l}</option>)}</select>
+              : k.includes("renk") && typeof v === "string" && v.startsWith("#")
               ? <input className="input" type="color" value={v} onChange={(e) => set(k, e.target.value)} />
               : <input className="input" type={typeof p.params[k] === "number" ? "number" : "text"} step="any" value={String(v)} onChange={(e) => set(k, e.target.value)} />}
           </div>
@@ -139,7 +161,7 @@ export default function SettingsPage() {
       ))}
 
       <h2 style={{ marginTop: 28 }}>Stil ön ayarları</h2>
-      <p className="muted small" style={{ marginTop: -6 }}>Söz görünümleri (şarkı videolarında kullanılır; her videoya fikre uyan biri seçilir) ve kurgu tarzları. Beğendiğiniz bir stili çoğaltıp değiştirerek kütüphaneyi büyütebilirsiniz.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Söz görünümleri, renk havaları, efektler ve kamera hareketleri. Şarkı videolarında “otomatik” bırakılan alanlarda her videoya bunlardan farklı biri seçilir (çeşitlilik). Beğendiğiniz birini çoğaltıp değiştirerek kütüphaneyi büyütebilir, istemediğinizi silebilirsiniz.</p>
       {presets.filter((p) => p.kind === "soz").map((p) => <LyricStyleEditor key={`${p.id}-${p.name}`} p={p} onChange={load} />)}
       {presets.filter((p) => p.kind !== "soz").map((p) => <PresetEditor key={`${p.id}-${p.name}`} p={p} onChange={load} />)}
 

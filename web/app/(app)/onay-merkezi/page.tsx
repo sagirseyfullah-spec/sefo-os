@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtDur } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
-import type { Item } from "@/lib/songVideo";
+import QualityBadge from "@/components/QualityBadge";
+import { planText, type Item } from "@/lib/songVideo";
 
 type Clip = { id: number; medya_id: number; baslangic: number; bitis: number; sure: number; nedenler: string[]; durum: string;
               not: string | null; karar_veren: string | null; kaynak_dosya: string | null; sehir: string | null;
@@ -12,6 +13,8 @@ type Clip = { id: number; medya_id: number; baslangic: number; bitis: number; su
 type Res = { sayilar: Record<string, number>; ogeler: Clip[] };
 
 const TABS: [string, string][] = [["hazir", "Bekleyen"], ["onaylandi", "Onaylanan"], ["reddedildi", "Reddedilen"]];
+const SONG_TABS: [string, string][] = [...TABS, ["elendi", "Elenenler"]];
+const showsLyrics = (v: Item) => ["soz", "kanca_soz"].includes(String(v.ayarlar.yazi_kullanimi ?? "kanca_soz"));
 
 function Card({ k, onDone }: { k: Clip; onDone: () => void }) {
   const [note, setNote] = useState(k.not ?? "");
@@ -45,47 +48,98 @@ function Card({ k, onDone }: { k: Clip; onDone: () => void }) {
   );
 }
 
-function SongCard({ v, onDone, picked, onPick }: { v: Item; onDone: () => void; picked: boolean; onPick: (on: boolean) => void }) {
+function SongInfo({ v }: { v: Item }) {
+  const b = v.bilgi as Record<string, string | number | boolean>;
+  return (
+    <>
+      <div className="small" style={{ marginTop: 4 }}><strong>{v.fikir.baslik}</strong>{v.fikir.kanca_yazisi ? ` · “${v.fikir.kanca_yazisi}”` : ""}</div>
+      <div className="muted small">{planText(v.plan, showsLyrics(v)) || [b.renk, b.stil].filter(Boolean).join(" · ")}</div>
+      <div className="muted small">{v.arac_adi}{v.model ? ` (${v.model})` : ""} · maliyet ${v.maliyet_usd.toFixed(2)}
+        {b.dongu ? " · tek görüntü (döngü)" : b.plan_sayisi ? ` · ${b.plan_sayisi} plan` : ""}
+        {v.goruntuler.length ? ` · görüntüler: ${v.goruntuler.map((g) => g.kaynak).filter((x, i, a) => a.indexOf(x) === i).join(", ")}` : ""}</div>
+    </>
+  );
+}
+
+function SongCard({ v, onDone, picked, onPick, reasons }: { v: Item; onDone: () => void; picked: boolean; onPick: (on: boolean) => void; reasons: string[] }) {
   const [note, setNote] = useState(v.not ?? "");
+  const [why, setWhy] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
   const decide = async (karar: string) => {
-    try { await api(`/uretimler/${v.id}/karar`, { method: "POST", json: { karar, not: note || null } }); onDone(); }
+    try {
+      await api(`/uretimler/${v.id}/karar`, { method: "POST", json: { karar, not: note || null, nedenler: karar === "reddet" ? why : [] } });
+      onDone();
+    } catch (e) { setErr((e as Error).message); }
+  };
+  const post = async (path: string, ok: string) => {
+    try { await api(`/uretimler/${v.id}/${path}`, { method: "POST" }); setInfo(ok); onDone(); }
     catch (e) { setErr((e as Error).message); }
   };
-  const variation = async () => {
-    try { await api(`/uretimler/${v.id}/tekrar`, { method: "POST" }); setInfo("✓ Aynı fikirden yeni bir video sıraya alındı"); }
-    catch (e) { setErr((e as Error).message); }
+  const del = async () => {
+    if (!confirm("Bu video silinsin mi?")) return;
+    try { await api(`/uretimler/${v.id}`, { method: "DELETE" }); onDone(); } catch (e) { setErr((e as Error).message); }
   };
-  const b = v.bilgi as Record<string, string | number | boolean>;
   return (
     <div className="card" style={{ scrollSnapAlign: "start", padding: 10, outline: picked ? "2px solid #c0c0c0" : undefined }}>
       <video src={`/api/uretimler/${v.id}/video`} poster={`/api/uretimler/${v.id}/kucuk-resim`} controls playsInline preload="none"
         style={{ width: "100%", maxHeight: "72vh", aspectRatio: "9 / 16", background: "#000", borderRadius: 10, display: "block" }} />
       <label className="row small" style={{ marginTop: 8, cursor: "pointer" }}>
         <input type="checkbox" checked={picked} onChange={(e) => onPick(e.target.checked)} style={{ width: 18, height: 18 }} />
-        <span><span className="badge">{v.icerik_turu_adi}</span> <strong>{v.sarki}</strong> <span className="muted">· {fmtDur(v.baslangic)}–{fmtDur(v.bitis)} · {Math.round(v.sure)} sn</span></span>
+        <span><span className="badge">{v.icerik_turu_adi}</span> <strong>{v.sarki}</strong> <span className="muted">· #{v.id} · {fmtDur(v.baslangic)}–{fmtDur(v.bitis)} · {Math.round(v.sure)} sn</span></span>
       </label>
-      <div className="small" style={{ marginTop: 4 }}><strong>{v.fikir.baslik}</strong>{v.fikir.kanca_yazisi ? ` · “${v.fikir.kanca_yazisi}”` : ""}</div>
-      <div className="muted small">{v.arac_adi}{v.model ? ` (${v.model})` : ""} · maliyet ${v.maliyet_usd.toFixed(2)}
-        {b.stil && b.soz_satiri ? ` · söz: ${b.stil}` : ""}{b.renk ? ` · ${b.renk}` : ""}{b.dongu ? " · tek görüntü" : b.plan_sayisi ? ` · ${b.plan_sayisi} plan` : ""}
-        {v.goruntuler.length ? ` · görüntüler: ${v.goruntuler.map((g) => g.kaynak).filter((x, i, a) => a.indexOf(x) === i).join(", ")}` : ""}</div>
-      {v.durum !== "hazir" && <div className="small" style={{ marginTop: 4 }}>{v.durum === "onaylandi" ? "Onaylandı" : "Reddedildi"}{v.karar_veren ? ` · ${v.karar_veren}` : ""}{v.not ? ` · “${v.not}”` : ""}</div>}
+      <SongInfo v={v} />
+      <QualityBadge q={v.kalite} />
+      {["onaylandi", "reddedildi"].includes(v.durum) && (
+        <div className="small" style={{ marginTop: 4 }}>{v.durum === "onaylandi" ? "Onaylandı" : "Reddedildi"}{v.karar_veren ? ` · ${v.karar_veren}` : ""}
+          {v.nedenler.length ? ` · ${v.nedenler.join(", ")}` : ""}{v.not ? ` · “${v.not}”` : ""}</div>)}
       {v.durum === "hazir" && (
-        <input className="input" style={{ marginTop: 8 }} placeholder="Not / revizyon isteği (ör. yazı daha büyük olsun, görüntü daha karanlık)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <>
+          <input className="input" style={{ marginTop: 8 }} placeholder="Not / revizyon isteği (ör. yazı daha büyük olsun, görüntü daha karanlık)" value={note} onChange={(e) => setNote(e.target.value)} />
+          {reasons.length > 0 && (
+            <div className="row small" style={{ marginTop: 6, gap: 6 }}>
+              <span className="muted">Reddederseniz nedeni:</span>
+              {reasons.map((r) => (
+                <button key={r} className={`btn ${why.includes(r) ? "primary" : ""}`} style={{ padding: "4px 10px" }}
+                  onClick={() => setWhy(why.includes(r) ? why.filter((x) => x !== r) : [...why, r])}>{r}</button>))}
+            </div>)}
+        </>
       )}
       {err && <div className="err small">{err}</div>}
       {info && <div className="small">{info}</div>}
       <div className="row" style={{ marginTop: 8 }}>
-        {v.durum === "hazir" ? (
-          <>
-            <button className="btn primary" style={{ flex: 1 }} onClick={() => decide("onayla")}>Onayla</button>
-            <button className="btn danger" style={{ flex: 1 }} onClick={() => decide("reddet")}>Reddet</button>
-          </>
-        ) : <button className="btn" onClick={() => decide("geri_al")}>Kararı geri al</button>}
+        {v.durum === "hazir" && <>
+          <button className="btn primary" style={{ flex: 1 }} onClick={() => decide("onayla")}>Onayla</button>
+          <button className="btn danger" style={{ flex: 1 }} onClick={() => decide("reddet")}>Reddet{why.length ? ` (${why.length})` : ""}</button></>}
+        {["onaylandi", "reddedildi"].includes(v.durum) && <button className="btn" onClick={() => decide("geri_al")}>Kararı geri al</button>}
+        {v.durum === "elendi" && <button className="btn primary" onClick={() => post("onaya-gonder", "✓ Onaya gönderildi")}>Yine de onaya gönder</button>}
         <a className="btn" href={`/api/uretimler/${v.id}/video?indir=true`}>İndir</a>
-        <button className="btn" onClick={variation}>Yeni varyasyon</button>
+        <button className="btn" onClick={() => post("tekrar", "✓ Aynı fikirden yeni bir video sıraya alındı (Üretim Merkezi)")}>Yeni varyasyon</button>
         {v.proje_id && <Link className="btn" href={`/sarki-videolari/${v.proje_id}`}>Fikri düzenle</Link>}
+        {v.durum === "elendi" && <button className="btn danger" onClick={del}>Sil</button>}
+      </div>
+    </div>
+  );
+}
+
+function Compare({ a, b, onClose }: { a: Item; b: Item; onClose: () => void }) {
+  return (
+    <div role="dialog" aria-label="Karşılaştır" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.92)", zIndex: 50, overflowY: "auto", padding: 12 }}>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+        <strong>Karşılaştır</strong>
+        <button className="btn" onClick={onClose}>Kapat</button>
+      </div>
+      <p className="muted small">Aynı anda yalnızca biri çalar; birini başlatınca diğeri durur.</p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        {[a, b].map((v) => (
+          <div key={v.id} className="small">
+            <video src={`/api/uretimler/${v.id}/video`} poster={`/api/uretimler/${v.id}/kucuk-resim`} controls playsInline preload="none"
+              style={{ width: "100%", aspectRatio: "9 / 16", background: "#000", borderRadius: 8, display: "block" }} />
+            <div style={{ marginTop: 4 }}><strong>#{v.id}</strong> · {v.sarki}</div>
+            <SongInfo v={v} />
+            <QualityBadge q={v.kalite} />
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -110,6 +164,9 @@ function Songs() {
   const [tab, setTab] = useState("hazir");
   const [picked, setPicked] = useState<number[]>([]);
   const [bulkErr, setBulkErr] = useState("");
+  const [reasons, setReasons] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
+  useEffect(() => { api<{ nedenler: string[] }>("/onay/red-nedenleri").then((r) => setReasons(r.nedenler)).catch(() => {}); }, []);
   const res = usePoll(useCallback(() => api<{ sayilar: Record<string, number>; ogeler: Item[] }>(`/uretimler?durum=${tab}`), [tab]), 10000);
   const n = res.data?.sayilar ?? {};
   const working = (n.sirada ?? 0) + (n.uretiliyor ?? 0);
@@ -124,20 +181,23 @@ function Songs() {
   const items = res.data?.ogeler ?? [];
   return (
     <>
-      <p className="sub">Şarkı videoları (Lyrics ve AI Üretim). İzleyin, onaylayın ya da reddedin; notunuz sonraki fikirler için örnek olarak kullanılır. Hiçbir video onayınız olmadan paylaşılmaz.</p>
+      <p className="sub">Şarkı videoları (Lyrics ve AI Üretim). İzleyin, onaylayın ya da reddedin; notunuz ve red nedenleriniz sonraki fikirlerde dikkate alınır. Otomatik kalite kontrolden kalanlar “Elenenler”de durur. Hiçbir video onayınız olmadan paylaşılmaz.</p>
       <div className="row" style={{ marginBottom: 12 }}>
-        {TABS.map(([k, label]) => (
+        {SONG_TABS.map(([k, label]) => (
           <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label} ({n[k] ?? 0})</button>
         ))}
       </div>
-      {working > 0 && <p className="muted small">{working} video sırada ya da hazırlanıyor…</p>}
+      {working > 0 && <p className="muted small">{working} video sırada ya da hazırlanıyor… <Link href="/uretim-merkezi">Üretim Merkezi</Link></p>}
+      {tab === "elendi" && <p className="muted small">Bu videolar otomatik kontrolde bir sorun (ör. yazı taşması, düşük çözünürlüklü görüntü, başka videoya çok benzeme) nedeniyle elendi. İsterseniz yine de onaya gönderebilirsiniz.</p>}
       {items.length > 1 && (
         <div className="row small" style={{ marginBottom: 10 }}>
           <button className="btn" onClick={() => setPicked(picked.length === items.length ? [] : items.map((x) => x.id))}>{picked.length === items.length ? "Seçimi kaldır" : "Tümünü seç"}</button>
           {picked.length > 0 && tab === "hazir" && <>
             <button className="btn primary" onClick={() => bulk("onayla")}>Seçilen {picked.length} videoyu onayla</button>
             <button className="btn danger" onClick={() => bulk("reddet")}>Seçilenleri reddet</button></>}
-          {picked.length > 0 && tab !== "hazir" && <button className="btn" onClick={() => bulk("geri_al")}>Seçilenlerin kararını geri al</button>}
+          {picked.length > 0 && ["onaylandi", "reddedildi"].includes(tab) && <button className="btn" onClick={() => bulk("geri_al")}>Seçilenlerin kararını geri al</button>}
+          {picked.length === 2 && <button className="btn" onClick={() => setComparing(true)}>Seçilen 2 videoyu karşılaştır</button>}
+          {picked.length !== 2 && picked.length > 0 && <span className="muted">Karşılaştırmak için 2 video seçin</span>}
           {bulkErr && <span className="err">{bulkErr}</span>}
         </div>
       )}
@@ -145,8 +205,12 @@ function Songs() {
       {res.data && !items.length && (
         <p className="muted">{tab === "hazir" ? "Onay bekleyen şarkı videosu yok. Şarkı Videoları sayfasından yeni bir video başlatabilirsiniz." : "Bu listede video yok."}</p>
       )}
+      {comparing && picked.length === 2 && (() => {
+        const [a, b] = picked.map((id) => items.find((x) => x.id === id)).filter(Boolean) as Item[];
+        return a && b ? <Compare a={a} b={b} onClose={() => setComparing(false)} /> : null;
+      })()}
       <div style={{ scrollSnapType: "y proximity" }}>
-        {items.map((v) => <SongCard key={v.id} v={v} onDone={res.refresh} picked={picked.includes(v.id)}
+        {items.map((v) => <SongCard key={v.id} v={v} onDone={res.refresh} picked={picked.includes(v.id)} reasons={reasons}
           onPick={(on) => setPicked(on ? [...picked, v.id] : picked.filter((x) => x !== v.id))} />)}
       </div>
     </>
