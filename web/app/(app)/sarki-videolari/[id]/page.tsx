@@ -118,6 +118,19 @@ function IdeaCard({ v, i, busy, styles, moods, refresh, on, onToggle }: { v: Pro
   );
 }
 
+// Renk seçici sürüklenirken her ara renk için kayıt göndermez: seçim durduktan kısa süre sonra tek kayıt.
+function ColorField({ value, onSave }: { value: string; onSave: (x: string) => void }) {
+  const [cur, setCur] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { setCur(value); }, [value]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  return <input type="color" value={cur} onChange={(e) => {
+    const x = e.target.value; setCur(x);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { if (x !== value) onSave(x); }, 600);
+  }} />;
+}
+
 function SettingsCard({ v, styles, moods, effects, motions, refresh }: { v: Project; styles: Preset[]; moods: Preset[]; effects: Preset[];
   motions: Preset[]; refresh: () => void }) {
   const st = v.ayarlar!;
@@ -171,9 +184,9 @@ function SettingsCard({ v, styles, moods, effects, motions, refresh }: { v: Proj
                     <input className="input" type="number" step="0.1" min="2" max="9" key={`b-${String(params.boyut_yuzde)}`} defaultValue={Number(params.boyut_yuzde ?? 4.4)}
                       onBlur={(e) => setOv("boyut_yuzde", Number(e.target.value))} /></div>
                   <div className="field"><label>Yazı rengi</label>
-                    <input type="color" value={String(params.renk ?? "#ffffff")} onChange={(e) => setOv("renk", e.target.value)} /></div>
+                    <ColorField value={String(params.renk ?? "#ffffff")} onSave={(x) => setOv("renk", x)} /></div>
                   <div className="field"><label>Vurgu rengi</label>
-                    <input type="color" value={String(params.vurgu_rengi ?? "#ffffff")} onChange={(e) => setOv("vurgu_rengi", e.target.value)} /></div>
+                    <ColorField value={String(params.vurgu_rengi ?? "#ffffff")} onSave={(x) => setOv("vurgu_rengi", x)} /></div>
                   {sel("Konum", String(params.konum ?? "otomatik"), opts.konumlar.map((x) => [x, POS_TR[x] ?? x] as [string, string]), (x) => setOv("konum", x))}
                   {sel("Animasyon", String(params.animasyon ?? "yok"), opts.animasyonlar.map((x) => [x, ANIM_TR[x] ?? x] as [string, string]), (x) => setOv("animasyon", x))}
                 </>
