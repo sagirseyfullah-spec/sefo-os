@@ -266,3 +266,53 @@ class Clip(Base):
     decided_by: Mapped[str | None] = mapped_column(String(120))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SongVideo(Base):
+    """Şarkı videosu (Yol 2): şarkı kesiti + telifsiz hazır görüntüler + senkron sözler.
+
+    status: taslak | fikir_hazirlaniyor | fikir_hazir | uretiliyor | hazir (onay bekliyor) | onaylandi | reddedildi | hata
+    """
+
+    __tablename__ = "song_videos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    start: Mapped[float] = mapped_column(Float)
+    end: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(24), default="taslak", index=True)
+    ideas: Mapped[list | None] = mapped_column(Json)          # Claude'un önerdiği fikirler
+    chat: Mapped[list] = mapped_column(Json, default=list)     # [{rol: kullanici|claude, metin, zaman}]
+    concept: Mapped[dict | None] = mapped_column(Json)         # seçilen (ve elle düzeltilebilen) fikir
+    style_preset_id: Mapped[int | None] = mapped_column(ForeignKey("style_presets.id", ondelete="SET NULL"))
+    footage: Mapped[list | None] = mapped_column(Json)         # kullanılan telifsiz videolar (kaynak, kişi, bağlantı)
+    output_path: Mapped[str | None] = mapped_column(Text)
+    thumb_path: Mapped[str | None] = mapped_column(Text)
+    output_info: Mapped[dict | None] = mapped_column(Json)
+    error: Mapped[str | None] = mapped_column(Text)
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ViralFormat(Base):
+    """Viral video formatı (Viral Radar). Kaynak: hazir (başlangıç listesi) | kullanici | claude."""
+
+    __tablename__ = "viral_formats"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    hook: Mapped[str] = mapped_column(Text, default="")        # kanca kalıbı (ilk 1–2 saniye)
+    visuals: Mapped[str] = mapped_column(Text, default="")     # görüntü dili
+    why: Mapped[str] = mapped_column(Text, default="")         # neden tutuyor
+    source_url: Mapped[str | None] = mapped_column(Text)
+    user_note: Mapped[str | None] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(String(20), default="kullanici")
+    status: Mapped[str] = mapped_column(String(20), default="hazir")   # hazirlaniyor | hazir | hata
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import env
-from .models import AppSetting, StylePreset
+from .models import AppSetting, StylePreset, SystemSecret, ViralFormat
 
 
 def load_defaults() -> dict:
@@ -24,9 +24,26 @@ def seed_defaults(s: Session) -> None:
             key = f"{section}.{name}"
             if key not in existing:
                 s.add(AppSetting(key=key, section=section, value=item["value"], label=item.get("label", "")))
-    if s.scalar(select(StylePreset.id).limit(1)) is None:
-        for p in data.get("presets", []):
+    # Stil ön ayarları sürümlüdür: yeni sürümde eklenenler var olan kurulumlara da (aynı adda yoksa) eklenir.
+    # Kullanıcının sildiği ya da düzenlediği ön ayarlar geri getirilmez/üzerine yazılmaz.
+    marker = s.get(SystemSecret, "stil_tohum_surumu")
+    has_any = s.scalar(select(StylePreset.id).limit(1)) is not None
+    done = int(marker.value) if marker else (1 if has_any else 0)
+    names = set(s.scalars(select(StylePreset.name)))
+    top = done
+    for p in data.get("presets", []):
+        v = int(p.get("surum", 1))
+        top = max(top, v)
+        if v > done and p["name"] not in names:
             s.add(StylePreset(name=p["name"], kind=p["kind"], params=p["params"]))
+    if marker is None:
+        s.add(SystemSecret(key="stil_tohum_surumu", value=str(top)))
+    else:
+        marker.value = str(top)
+    if s.scalar(select(ViralFormat.id).limit(1)) is None:
+        for f in data.get("viral_formatlar", []):
+            s.add(ViralFormat(name=f["name"], hook=f.get("hook", ""), visuals=f.get("visuals", ""), why=f.get("why", ""),
+                              description=f.get("description", ""), origin="hazir"))
     s.flush()
 
 

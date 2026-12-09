@@ -11,3 +11,4 @@ scipy==1.18.1
 faster-whisper==1.2.1
 google-auth==2.63.3
 requests==2.34.2
+anthropic==2.18.0

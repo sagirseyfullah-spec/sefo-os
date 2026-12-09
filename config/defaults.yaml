@@ -100,6 +100,24 @@ settings:
       sessizlik_filtresi: {value: true, label: "Sessiz/enstrümantal kısımları atla"}
       islemci_cekirdek: {value: 0, label: "Kullanılacak işlemci çekirdeği (0 = otomatik)"}
 
+  sarki_videosu:
+    label: "Şarkı videoları (Yol 2)"
+    values:
+      en_kisa_saniye: {value: 15, label: "Video en az (saniye)"}
+      ideal_en_kisa_saniye: {value: 20, label: "İdeal süre başlangıcı (saniye)"}
+      ideal_en_uzun_saniye: {value: 25, label: "İdeal süre sonu (saniye)"}
+      en_uzun_saniye: {value: 40, label: "Video en fazla (saniye)"}
+      kanca_yazisi_saniye: {value: 2.5, label: "Kanca yazısı ekranda kaç saniye kalsın"}
+      varsayilan_kesme_vurus: {value: 4, label: "Görüntü kaç vuruşta bir değişsin (fikir başka söylemezse)"}
+      en_kisa_plan_saniye: {value: 0.8, label: "Bir görüntü en az kaç saniye ekranda kalsın"}
+      insan_olabilir: {value: true, label: "Hazır görüntülerde insan olabilir"}
+      arama_basina_sonuc: {value: 20, label: "Her arama kelimesi için kaç Pixabay sonucuna bakılsın"}
+      azami_farkli_video: {value: 8, label: "Bir videoda en fazla kaç farklı hazır görüntü kullanılsın"}
+      ses_giris_yumusatma_saniye: {value: 0.05, label: "Ses girişinde yumuşatma (saniye)"}
+      ses_cikis_yumusatma_saniye: {value: 0.6, label: "Ses sonunda yumuşatma (saniye)"}
+      fikir_sayisi: {value: 3, label: "Claude her seferinde kaç fikir önersin"}
+      fikir_dusunme_seviyesi: {value: "medium", label: "Claude düşünme seviyesi (low, medium, high) — yüksek = daha iyi ama daha pahalı"}
+
 # Stil ön ayarları: söz görünümü ve kurgu tarzı. Ayarlar ekranından çoğaltılıp düzenlenebilir.
 presets:
   - name: "Sade"
@@ -146,3 +164,72 @@ presets:
       efekt_yogunlugu: 0.2
       renk_duzeltme: "sinematik"
       hedef_sure_saniye: 25
+
+  # --- Söz stilleri kütüphanesi (surum 2 ile eklendi; var olan kurulumlara da eklenir) ---
+  - name: "Kalın sarı vurgu"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Poppins", boyut_yuzde: 4.4, kalinlik: 700, renk: "#FFFFFF", vurgu_rengi: "#FFD400", kontur: 0.3, kontur_rengi: "#000000", golge: 0.5, kutu: false, konum: "otomatik", animasyon: "karaoke", buyuk_harf: false, satir_basina_azami_karakter: 24}
+  - name: "Kelime kelime (beyaz, büyük harf)"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Anton", boyut_yuzde: 5.2, kalinlik: 400, renk: "#FFFFFF", vurgu_rengi: "#FFFFFF", kontur: 0.25, kontur_rengi: "#000000", golge: 0.7, kutu: false, konum: "orta", animasyon: "kelime", buyuk_harf: true, satir_basina_azami_karakter: 18}
+  - name: "Not defteri (beyaz kutu)"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Poppins", boyut_yuzde: 3.6, kalinlik: 600, renk: "#111111", vurgu_rengi: "#111111", kontur: 0, golge: 0, kutu: true, kutu_rengi: "#FFFFFF", kutu_saydamlik: 0.0, konum: "otomatik", animasyon: "belirme", buyuk_harf: false, satir_basina_azami_karakter: 28}
+  - name: "Sinematik serif"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "DM Serif Display", italik: true, boyut_yuzde: 4.6, kalinlik: 400, renk: "#F4EBDD", vurgu_rengi: "#F4EBDD", kontur: 0, golge: 0.9, kutu: false, konum: "orta", animasyon: "belirme", buyuk_harf: false, satir_basina_azami_karakter: 22}
+  - name: "Poster (Bebas)"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Bebas Neue", boyut_yuzde: 6.4, kalinlik: 400, renk: "#FFFFFF", vurgu_rengi: "#FF3B3B", kontur: 0, golge: 0.8, kutu: false, konum: "orta", animasyon: "buyume", buyuk_harf: true, satir_basina_azami_karakter: 16, harf_araligi: 2}
+  - name: "Daktilo"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Space Mono", boyut_yuzde: 3.3, kalinlik: 700, renk: "#FFFFFF", vurgu_rengi: "#FFFFFF", kontur: 0, golge: 0, kutu: true, kutu_rengi: "#000000", kutu_saydamlik: 0.25, konum: "otomatik", animasyon: "kelime", buyuk_harf: false, satir_basina_azami_karakter: 26}
+  - name: "Siyah kalın (Archivo)"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Archivo Black", boyut_yuzde: 4.4, kalinlik: 400, renk: "#FFFFFF", vurgu_rengi: "#7CFFB2", kontur: 0.35, kontur_rengi: "#000000", golge: 0.3, kutu: false, konum: "otomatik", animasyon: "karaoke", buyuk_harf: true, satir_basina_azami_karakter: 20}
+  - name: "Zarif (Abril)"
+    kind: "soz"
+    surum: 2
+    params: {yazi_tipi: "Abril Fatface", boyut_yuzde: 4.8, kalinlik: 400, renk: "#FFFFFF", vurgu_rengi: "#FFFFFF", kontur: 0, golge: 0.8, kutu: false, konum: "ust", animasyon: "buyume", buyuk_harf: false, satir_basina_azami_karakter: 20}
+
+# Viral Radar başlangıç listesi (genel kalıplar; kimsenin videosu kullanılmaz). Tablo boşsa bir kez yüklenir.
+viral_formatlar:
+  - name: "POV: tek cümlelik durum"
+    hook: "Ekranda 'POV: ...' ile başlayan, izleyicinin kendini koyabileceği tek cümle."
+    visuals: "Tek bir mekânda yavaş, birinci şahıs bakış açısı görüntüler (yol, pencere, oda)."
+    why: "İzleyici kendini sahneye koyar; şarkı o duygunun sesi olur."
+  - name: "Bunu ona gönder"
+    hook: "'Bunu ... olan birine gönder' tarzı paylaşmaya çağıran yazı."
+    visuals: "Duyguya uyan sade, sakin görüntüler; yazı öne çıkar."
+    why: "Paylaşım ve etiketleme davranışını tetikler."
+  - name: "Gece sürüşü"
+    hook: "Gece, şehir ışıkları ve tek satırlık itiraf."
+    visuals: "Araba içinden yol, sokak lambaları, yağmurlu cam, neon."
+    why: "Kulaklıkla dinlenen şarkı hissi; tekrar izlenir."
+  - name: "Nostalji / eski anılar"
+    hook: "'Bu şarkı seni ... yılına götürecek' gibi zaman yolculuğu yazısı."
+    visuals: "Film greni hissi veren eski tarz şehir, deniz, gün batımı görüntüleri."
+    why: "Hatıra ve özlem duygusu yorum ve kaydetme getirir."
+  - name: "Sözü ekran okuyan"
+    hook: "Şarkının en vurucu cümlesi ilk saniyede büyük harfle."
+    visuals: "Arka planda yavaş, sakin doku görüntüleri (bulut, deniz, duman); söz ana unsur."
+    why: "Söz akılda kalır; ses olarak kullanılmaya uygundur."
+  - name: "Hızlı kesmeli enerji"
+    hook: "Vuruşa denk gelen ilk kesme ve kısa güçlü yazı."
+    visuals: "Her vuruşta değişen hareketli görüntüler (şehir, kalabalık ışıklar, doğa hareketi)."
+    why: "Ritimle senkron kurgu izleyiciyi sonuna kadar tutar."
+  - name: "Yalnız insan, büyük doğa"
+    hook: "Küçük bir figür, büyük bir manzara ve tek satır his."
+    visuals: "Uzak plan dağ, deniz, çöl; tek bir silüet."
+    why: "Duygusal büyüklük; sinematik ve kaydedilir."
+  - name: "Gündelik an + derin söz"
+    hook: "Sıradan bir anın üstünde beklenmedik derin bir cümle."
+    visuals: "Kahve, pencere, metro, yürüyen ayaklar gibi gündelik planlar."
+    why: "Karşıtlık merak uyandırır; izleyici sözü okumak için durur."

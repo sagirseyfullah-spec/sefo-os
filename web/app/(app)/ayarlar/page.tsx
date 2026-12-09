@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, getName, setName } from "@/lib/api";
+import LyricStyleEditor from "@/components/LyricStyleEditor";
 
 type Setting = { anahtar: string; deger: unknown; aciklama: string };
 type Section = { bolum: string; baslik: string; ayarlar: Setting[] };
@@ -138,8 +139,9 @@ export default function SettingsPage() {
       ))}
 
       <h2 style={{ marginTop: 28 }}>Stil ön ayarları</h2>
-      <p className="muted small" style={{ marginTop: -6 }}>Söz görünümü ve kurgu tarzı. Videolar üretilirken bu ön ayarlardan biri seçilir.</p>
-      {presets.map((p) => <PresetEditor key={`${p.id}-${p.name}`} p={p} onChange={load} />)}
+      <p className="muted small" style={{ marginTop: -6 }}>Söz görünümleri (şarkı videolarında kullanılır; her videoya fikre uyan biri seçilir) ve kurgu tarzları. Beğendiğiniz bir stili çoğaltıp değiştirerek kütüphaneyi büyütebilirsiniz.</p>
+      {presets.filter((p) => p.kind === "soz").map((p) => <LyricStyleEditor key={`${p.id}-${p.name}`} p={p} onChange={load} />)}
+      {presets.filter((p) => p.kind !== "soz").map((p) => <PresetEditor key={`${p.id}-${p.name}`} p={p} onChange={load} />)}
 
       <div className="card" style={{ marginTop: 28 }}>
         <h2>Sistem testi</h2>

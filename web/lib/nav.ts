@@ -4,10 +4,10 @@ export type NavItem = { href: string; label: string; phase?: string };
 export const NAV: NavItem[] = [
   { href: "/", label: "Genel Bakış" },
   { href: "/concert-studio", label: "Concert Studio", phase: "F1" },
-  { href: "/faceless-studio", label: "Faceless Studio", phase: "F2" },
+  { href: "/sarki-videolari", label: "Şarkı Videoları" },
   { href: "/music-library", label: "Music Library" },
   { href: "/medya-arsivi", label: "Medya Arşivi" },
-  { href: "/viral-radar", label: "Viral Radar", phase: "F2" },
+  { href: "/viral-radar", label: "Viral Radar" },
   { href: "/onay-merkezi", label: "Onay Merkezi" },
   { href: "/yayin-merkezi", label: "Yayın Merkezi", phase: "F3" },
   { href: "/analytics", label: "Analytics", phase: "F3" },

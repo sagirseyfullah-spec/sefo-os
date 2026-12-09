@@ -1,9 +1,9 @@
 # SEFO OS — Proje Durumu
 
-Son güncelleme: 2026-12-07
+Son güncelleme: 2026-12-09
 
 ## Aşama
-Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Yol 1: kesit bulma + Onay Merkezi tamam. Sıradaki: gerçek videolarla (Drive) deneme, ardından Instagram deneme reels bağlantısı.
+Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Yol 1: kesit bulma + Onay Merkezi tamam. Yol 2: şarkı videoları (kesit, söz stilleri, Claude fikirleri, Pixabay, üretim, Viral Radar) tamam — gerçek servislerle ilk deneme sunucuda. Sıradaki: gerçek videolarla (Drive) deneme, ardından Instagram deneme reels bağlantısı.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |
@@ -35,7 +35,7 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 ## Bekleyenler
 - [ ] Drive'da test verisi yeri: 5 şarkı (WAV) ve 50 dikey konser klibi
 - [ ] Google Cloud servis hesabı (Drive adımında)
-- [ ] Anthropic API anahtarı + harcama limiti (analiz adımında, onayla)
+- [x] Anthropic API anahtarı (sunucuda) — kullanıcı Anthropic panelinde aylık limit koyacak
 - [ ] Hetzner sunucusu (satın almadan önce paket ve fiyat onayı) + GitHub salt-okunur erişim anahtarı. Alan adı gerekmiyor: ücretsiz `sslip.io` adresi ve otomatik HTTPS kullanılıyor.
 
 ## Faz 1 adımları
@@ -93,7 +93,19 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Yeniden kesit çıkarmada onay/red verilmiş kesitler korunuyor, yenileri onlarla çakışmıyor.
 - Seçim ölçütleri (ses, hareket, ışık, ritim) ücretsiz ve sunucuda; ağırlıklar Ayarlar'da. Gerçek konser videolarıyla ilk partiden sonra kullanıcı kararlarına göre ayarlanacak.
 
+## Doğrulananlar — Şarkı videoları (Yol 2, 2026-12-09, geliştirme ortamında)
+- 56 otomatik test geçti (Yol 2 için 12 yeni test). Claude ve Pixabay testlerde ÇAĞRILMADI (ücret/ağ yok); aynı biçimde yanıt veren taklitler kullanıldı. Gerçek servislerle ilk deneme sunucuda.
+- Kesit önerisi: 15–40 sn (ideal 20–25), söz yarıda kesilmiyor, sözlü + nakaratlı + enerjili kısım öne çıkıyor; söz senkronu seyrekse de öneri çıkıyor.
+- Söz stilleri kütüphanesi: 10 söz stili (7 açık lisanslı yazı tipi, hepsi Türkçe harfleri içeriyor — testle doğrulandı), hareketler: sabit, beliren, büyüyerek, karaoke, kelime kelime. Ayarlar'da canlı önizlemeyle düzenlenip çoğaltılabiliyor. Yeni stiller var olan kuruluma da ekleniyor; kullanıcının değiştirdiği/sildiği stile dokunulmuyor.
+- Telefonda: şarkı seç → önerilen kesit → Claude'dan 3 fikir → yorumla düzelttir → fikri seç/düzenle → üret (34 sn) → 1080×1920, 20 sn video, görüntüler vuruşla kesiliyor, sözler ve kanca yazısı güvenli alanda → Onay Merkezi "Şarkı videoları"nda onay/not/indir.
+- Claude: her çağrıdan önce bütçe kontrolü, sonra gerçek tutar kaydı (Budget'ta görünür). Yayınlanmamış / dış servis izni kapalı şarkı için hiçbir şey gönderilmiyor. Claude'a yalnızca yazı gider (ses gitmez).
+- Viral Radar: 8 başlangıç formatı; kullanıcı bağlantı + anlatım ekler, Claude formatı çıkarır (videoyu izleyemez, anlatımdan çıkarır). Formatlar açılıp kapatılabiliyor.
+- Kullanılan her Pixabay videosunun kaynağı/sahibi kaydediliyor (videonun sayfasında görünür).
+
 ## Bilinen eksikler / sonra yapılacak
+- Yol 2 Pixabay ve Claude ile GERÇEK olarak henüz denenmedi (bu ortamdan erişim yok, anahtarlar sunucuda). İlk gerçek şarkı videosu sunucuda üretilecek. Pixabay'da dikey video az olabilir; yatay olanlar ortadan kırpılıyor.
+- Yol 2 otomatik başlatma (her gün kendiliğinden üretme) henüz yok; kararlaştırıldığı gibi şimdilik yalnızca kullanıcı başlatıyor.
+- Viral Radar'da ekran kaydı yükleme henüz yok (yalnızca bağlantı + anlatım).
 - Yatay konser videoları dikeye ortadan kırpılıyor; sahnede kişi kenardaysa kadraj dışında kalabilir (gerekirse yüz/kişi takibi eklenecek).
 - Instagram deneme reels otomatik gönderimi ve TikTok taslak gönderimi: hesap bağlantısı kurulunca.
 - Bölüm/nakarat tahmini yalnızca yapay şarkıyla sınandı. Gerçek şarkılarda doğruluk ilk 5 şarkıyla ölçülüp ayarlanacak.

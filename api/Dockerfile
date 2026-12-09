@@ -4,6 +4,7 @@ WORKDIR /app
 COPY api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api/app ./app
+COPY api/fonts ./fonts
 COPY config /config
 ENV DEFAULTS_FILE=/config/defaults.yaml PYTHONUNBUFFERED=1
 RUN useradd -m sefo && mkdir -p /data && chown sefo /data
