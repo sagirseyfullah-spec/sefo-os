@@ -23,6 +23,7 @@ from . import segment
 PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50),
           "claude-fable-5-2": (8.0, 40.0)}
 FALLBACK_PRICE = (10.0, 50.0)
+FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"}
 ESTIMATE_USD = 0.15  # tek fikir çağrısı için üst tahmin (bütçe kontrolünde kullanılır)
 
 
@@ -82,11 +83,13 @@ def call_claude(model: str, effort: str, system: str, user: str, schema: type[Ba
     """Tek çağrı; (ayrıştırılmış çıktı, giriş token, çıkış token, gerçekte yanıtlayan model) döner."""
     client = _client()
     try:
+        extra = {}
+        if model in FALLBACK_MODELS:  # reddederse aynı istek otomatik başka modelde denenir (yalnız bu modellerde var)
+            extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
         resp = client.beta.messages.parse(
             model=model, max_tokens=16000, system=system,
             messages=[{"role": "user", "content": user}],
-            output_config={"effort": effort}, output_format=schema,
-            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            output_config={"effort": effort}, output_format=schema, **extra,
         )
     except anthropic.AuthenticationError as e:
         raise PermanentError("Claude anahtarı geçersiz") from e
