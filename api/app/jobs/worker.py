@@ -28,6 +28,26 @@ def _heartbeat_loop(job_id: int, done: threading.Event) -> None:
             log.exception("Kalp atışı gönderilemedi")
 
 
+def _env_list(name: str) -> list[str] | None:
+    raw = os.environ.get(name, "").strip()
+    return [x.strip() for x in raw.split(",") if x.strip()] or None
+
+
+def _drive_gate(s, types: list[str] | None, exclude: list[str] | None) -> list[str] | None:
+    """Toplu Drive alımında: kesilmeyi bekleyen video sayısı sınıra ulaştıysa yeni video alınmaz (disk ve sıra şişmesin).
+    Kesildikçe yenileri alınır."""
+    if types is not None and "drive_hazirla" not in types:
+        return exclude
+    if exclude and "drive_hazirla" in exclude:
+        return exclude
+    from sqlalchemy import func, select
+    limit = int(settings_store.get(s, "drive.toplu_alim_siniri", 30) or 0)
+    if limit <= 0:
+        return exclude
+    waiting = s.scalar(select(func.count(Job.id)).where(Job.type == "kesit_cikar", Job.status.in_(queue.ACTIVE)))
+    return [*(exclude or []), "drive_hazirla"] if waiting >= limit else exclude
+
+
 def _only_types() -> list[str] | None:
     """WORKER_ISLER (virgülle) verilirse bu işçi yalnız o türleri alır (ör. hızlı yapay zekâ işleri).
     Ana işçi her türü alır; hafif işçi kapalıysa da işler yine yapılır."""
@@ -35,12 +55,12 @@ def _only_types() -> list[str] | None:
     return [x.strip() for x in raw.split(",") if x.strip()] or None
 
 
-def run_one(types: list[str] | None = None) -> bool:
+def run_one(types: list[str] | None = None, exclude: list[str] | None = None) -> bool:
     """Bir iş çalıştırır. İş yoksa False döner."""
     with session_scope() as s:
         queue.recover_stale(s)
     with session_scope() as s:
-        job = queue.claim_next(s, types)
+        job = queue.claim_next(s, types, _drive_gate(s, types, exclude))
         if job is None:
             return False
         job_id, type_, payload = job.id, job.type, dict(job.payload or {})
@@ -95,7 +115,7 @@ def main() -> None:
     init_db()
     signal.signal(signal.SIGTERM, lambda *_: _stop.set())
     signal.signal(signal.SIGINT, lambda *_: _stop.set())
-    types = _only_types()
+    types, exclude = _only_types(), _env_list("WORKER_HARIC")
     log.info("İşçi başladı%s", f" (yalnız: {', '.join(types)})" if types else "")
     while not _stop.is_set():
         if types is None:   # zamanlayıcı yalnız ana işçide
@@ -105,7 +125,7 @@ def main() -> None:
             except Exception:  # noqa: BLE001
                 log.exception("Zamanlayıcı hatası")
         try:
-            worked = run_one(types)
+            worked = run_one(types, exclude)
         except Exception:  # noqa: BLE001 — veritabanı geçici olarak kapalıysa işçi çökmesin
             log.exception("İşçi döngüsünde hata")
             worked = False

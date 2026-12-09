@@ -183,3 +183,22 @@ def test_light_worker_only_takes_its_types(code):
         assert queue.claim_next(s, ["sarki_fikir"]) is None
     with session_scope() as s:
         assert queue.claim_next(s).id == long_job
+
+
+def test_drive_batch_waits_while_many_clips_pending(code):
+    """Toplu Drive alımı: kesilmeyi bekleyen video sınıra ulaşınca yeni video alınmaz, kesildikçe devam eder."""
+    from sqlalchemy import text
+    with session_scope() as s:
+        s.execute(text("UPDATE app_settings SET value='2' WHERE key='drive.toplu_alim_siniri'"))
+        for _ in range(2):
+            queue.enqueue(s, "kesit_cikar", {"medya_id": 0})
+        d = queue.enqueue(s, "drive_hazirla", {"medya_id": 0}).id
+    with session_scope() as s:
+        assert queue.claim_next(s, ["drive_hazirla"], worker._drive_gate(s, ["drive_hazirla"], None)) is None
+    with session_scope() as s:   # ana işçi Drive işini almaz
+        assert queue.claim_next(s, None, ["drive_hazirla"]).type == "kesit_cikar"
+    with session_scope() as s:   # biri kesime girdi ama hâlâ 2 aktif → bekler
+        assert worker._drive_gate(s, ["drive_hazirla"], None) == ["drive_hazirla"]
+        s.execute(text("UPDATE jobs SET status='succeeded' WHERE type='kesit_cikar' AND status='running'"))
+    with session_scope() as s:
+        assert queue.claim_next(s, ["drive_hazirla"], worker._drive_gate(s, ["drive_hazirla"], None)).id == d

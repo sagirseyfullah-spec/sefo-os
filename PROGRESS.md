@@ -101,6 +101,10 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Fikir üretimi (kullanıcı onayıyla): varsayılan Claude Haiku 5.5 oldu (hızlı, fikir başına ~1 sent). Kurulu sunucuda bir kez otomatik geçilir; sonra Ayarlar'daki seçim korunur. Yayınlanmamış ya da dış yapay zekâya kapalı şarkılarda Claude kullanılmaz (önceki kural).
 - Kullanıcı fikirleri hâlâ geç geldiğini söyledi. Olası neden: tek işçi vardı, fikir isteği uzun video üretiminin bitmesini bekliyordu. Hafif işçi (`worker-hafif`) eklendi; yalnız fikir, akılda kalan sözler ve viral format işlerini alır. Fikir kalitesi kullanıcıyla ekran görüntüsü üzerinden değerlendirilecek.
 
+## Toplu Drive alımı (2026-12-09)
+- Drive bağlandı (sunucuda, kullanıcı), 120 video sıraya alındı.
+- Yeni düzen: Drive'dan alma ayrı işçide (`worker-drive`), kesim ana işçide; ikisi aynı anda çalışır. Kesilmeyi bekleyen video sayısı Ayarlar → Drive → "toplu alım sınırı"na (30) ulaşınca yeni video alınmaz, kesildikçe devam eder.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

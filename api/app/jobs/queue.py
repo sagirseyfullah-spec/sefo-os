@@ -34,8 +34,8 @@ def enqueue(s: Session, type_: str, payload: dict | None = None, *, priority: in
     return job
 
 
-def claim_next(s: Session, types: list[str] | None = None) -> Job | None:
-    """Sıradaki uygun işi 'running' yapar ve döndürür. types verilirse yalnız o türlerden alır.
+def claim_next(s: Session, types: list[str] | None = None, exclude: list[str] | None = None) -> Job | None:
+    """Sıradaki uygun işi 'running' yapar ve döndürür. types verilirse yalnız o türlerden alır, exclude'dakileri almaz.
     Çağıran işlem hemen commit etmelidir."""
     row = s.execute(text(
         """
@@ -45,13 +45,14 @@ def claim_next(s: Session, types: list[str] | None = None) -> Job | None:
             SELECT id FROM jobs
             WHERE status='queued' AND run_after <= now()
               AND (CAST(:types AS text[]) IS NULL OR type = ANY(CAST(:types AS text[])))
+              AND (CAST(:exclude AS text[]) IS NULL OR NOT (type = ANY(CAST(:exclude AS text[]))))
             ORDER BY priority, COALESCE((payload->>'adil_sira')::int, 0), id
             FOR UPDATE SKIP LOCKED
             LIMIT 1
         )
         RETURNING id
         """
-    ), {"types": types}).first()
+    ), {"types": types, "exclude": exclude or None}).first()
     return s.get(Job, row[0]) if row else None
 
 

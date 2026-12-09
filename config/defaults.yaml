@@ -113,6 +113,7 @@ settings:
     label: "Google Drive"
     values:
       otomatik_tarama_dakika: {value: 60, label: "Drive klasörleri kaç dakikada bir yeni video için taransın (0 = kapalı)"}
+      toplu_alim_siniri: {value: 30, label: "Toplu alımda aynı anda en fazla kaç video kesilmeyi beklesin (kesildikçe yenileri Drive'dan alınır; 0 = sınırsız)"}
       yeni_dosyalari_otomatik_hazirla: {value: false, label: "Yeni bulunan videolar otomatik hazırlansın (kapalıyken siz seçersiniz)"}
 
   soz_senkron:
