@@ -40,6 +40,14 @@ def seed_defaults(s: Session) -> None:
         s.add(SystemSecret(key="stil_tohum_surumu", value=str(top)))
     else:
         marker.value = str(top)
+    # 2026-12-09: kullanıcı onayıyla fikir üretimi bir kez Claude Haiku'ya geçirildi. Sonradan Ayarlar'da
+    # yapılan değişiklikler korunur (işaret varsa tekrar çalışmaz).
+    if s.get(SystemSecret, "fikir_haiku_gecisi") is None:
+        for key, val in (("yapay_zeka.fikir_saglayici", "claude"), ("yapay_zeka.model", "claude-haiku-5-5")):
+            row = s.get(AppSetting, key)
+            if row is not None:
+                row.value = val
+        s.add(SystemSecret(key="fikir_haiku_gecisi", value="1"))
     if s.scalar(select(ViralFormat.id).limit(1)) is None:
         for f in data.get("viral_formatlar", []):
             s.add(ViralFormat(name=f["name"], hook=f.get("hook", ""), visuals=f.get("visuals", ""), why=f.get("why", ""),

@@ -98,7 +98,7 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Yeni ücretsiz yazı tipleri (OFL lisanslı): Unbounded Black, Dela Gothic One, Syne ExtraBold. Archivo Black ve Anton zaten vardı.
 - Music Library'de her şarkının söz durumu görünür: yeşil "Sözler hazır", sarı "senkron yok / eski / X satıra göz atın", gri "Söz yok".
 - Otomatik senkron ikinci dinleme yapar: şüpheli satırların bölgesini ve hiç söz duyulmayan uzun boşlukları, beklenen sözleri ipucu vererek yeniden dinler. Sonuç yalnız eşleşme artarsa alınır. Hâlâ şüpheli kalan satırlar senkron tablosunda sarı işaretlenir. Ayarlar: soz_senkron → ikinci geçiş.
-- Fikir üretimi yavaşlığı: kullanıcıdan karar bekleniyor (yerel model + ucuz parlatma vs. yalnız Haiku).
+- Fikir üretimi (kullanıcı onayıyla): varsayılan Claude Haiku 5.5 oldu (hızlı, fikir başına ~1 sent). Kurulu sunucuda bir kez otomatik geçilir; sonra Ayarlar'daki seçim korunur. Yayınlanmamış ya da dış yapay zekâya kapalı şarkılarda Claude kullanılmaz (önceki kural).
 
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
@@ -131,5 +131,5 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
   - Fikir yapay zekâyla birlikte bulunur, başlatma başta kullanıcıda.
   - Görüntülerde insan olabilir; Ayarlar'dan kapatılabilir.
 - **Telifsiz görüntü kaynağı:** Pixabay (ücretsiz). Pexels yeni anahtar vermiyor.
-- **Fikir üretimi (2026-12-09):** kullanıcı isteğiyle sunucuda ücretsiz açık ağırlıklı model (Ollama) varsayılan oldu. Claude, Ayarlar'dan seçilebilen ücretli seçenek olarak kalıyor; anahtar sunucuda, bütçe korumalı.
+- **Fikir üretimi (2026-12-09, güncel):** önce yerel model (Ollama) varsayılandı; yavaş ve zayıf bulunduğu için kullanıcı onayıyla Claude Haiku 5.5 varsayılan oldu. Yerel model Ayarlar'dan seçilebilir; bütçe sınırı geçerli.
 - **Giriş:** hesap sistemi yok, gizli bağlantı var. İş kuyruğu PostgreSQL üzerinde.

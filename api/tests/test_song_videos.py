@@ -176,6 +176,11 @@ def small(c):  # noqa: F811
     return c
 
 
+def use_local():
+    with session_scope() as s:
+        s.execute(text("""UPDATE app_settings SET value='"yerel"' WHERE key='yapay_zeka.fikir_saglayici'"""))
+
+
 def use_claude():
     with session_scope() as s:
         s.execute(text("""UPDATE app_settings SET value='"claude"' WHERE key='yapay_zeka.fikir_saglayici'"""))
@@ -252,7 +257,7 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
     assert f0["renk_havasi"] == "Gece mavisi" and f0["sahneler"] and f0["hedef_kitle"]
     assert v["sohbet"][-1]["rol"] == "claude" and v["fikir_saglayici"]["tur"] == "claude"
     model, effort, system, user, schema = fake_ideas.calls[0]
-    assert model == "claude-opus-5-5" and ("Gel bana" in user or "Kalbim" in user)
+    assert model == "claude-haiku-5-5" and ("Gel bana" in user or "Kalbim" in user)
     assert "Kalın sarı vurgu" in user and "Gece sürüşü" in user and "Gece mavisi" in user and "LYRICS VIDEO" in user
     with session_scope() as s:
         cost = s.scalars(select(CostEntry)).all()
@@ -510,13 +515,14 @@ def test_inline_schema_has_no_refs():
 
 
 def test_local_ideas_are_free_private_and_pull_model(c, wav, monkeypatch):  # noqa: F811
-    """Varsayılan sağlayıcı yerel: ücret yok, bütçe dolu olsa da çalışır, yayınlanmamış şarkıda da çalışır (veri dışarı çıkmaz).
+    """Yerel sağlayıcı (Ayarlar'dan seçilir): ücret yok, bütçe dolu olsa da çalışır, yayınlanmamış şarkıda da çalışır (veri dışarı çıkmaz).
     Kesit seçilip taslak açılınca fikirler kendiliğinden istenir."""
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
     c.put(f"/api/sarkilar/{sid}", json={"yayinlanmamis": True})
     with session_scope() as s:
         s.execute(text("UPDATE app_settings SET value='0' WHERE key='butce.gunluk_limit_usd'"))
+        s.execute(text("""UPDATE app_settings SET value='"yerel"' WHERE key='yapay_zeka.fikir_saglayici'"""))
     answer = json.dumps({"mesaj": "İki fikir hazırladım.", "fikirler": [idea_dict(), idea_dict(baslik="POV", gecis_olcu=0)]},
                         ensure_ascii=False)
     fake = FakeOllama(answer, reject_think=True)
@@ -555,6 +561,7 @@ def test_local_ideas_are_free_private_and_pull_model(c, wav, monkeypatch):  # no
 
 
 def test_striking_lines_and_typed_suggestions(c, wav, monkeypatch):  # noqa: F811
+    use_local()
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
     assert c.post(f"/api/sarkilar/{sid}/akilda-kalan-sozler").status_code == 409   # senkron söz yok
@@ -630,6 +637,7 @@ def test_legacy_videos_move_to_production_items(c, wav):  # noqa: F811
 
 
 def test_local_bad_answer_is_reported(c, wav, monkeypatch):  # noqa: F811
+    use_local()
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
     monkeypatch.setattr(local_llm.requests, "Session", FakeOllama("bu json değil", installed={"qwen3:8b"}))

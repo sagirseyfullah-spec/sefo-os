@@ -150,3 +150,23 @@ def test_budget_guard(code):
             costs.ensure_budget(s, 0.2)
     c = _client(code)
     assert c.get("/api/butce").json()["ozet"]["bugun_usd"] == pytest.approx(4.9)
+
+
+def test_idea_provider_switches_to_haiku_once(code):
+    """Eski kurulumda (yerel/opus kayıtlı) fikir üretimi bir kez Haiku'ya geçer; sonra Ayarlar'daki seçim korunur."""
+    from sqlalchemy import text
+    from app.db import session_scope
+    c = _client(code)
+    with session_scope() as s:
+        s.execute(text("""UPDATE app_settings SET value='"yerel"' WHERE key='yapay_zeka.fikir_saglayici'"""))
+        s.execute(text("""UPDATE app_settings SET value='"claude-opus-5-5"' WHERE key='yapay_zeka.model'"""))
+        s.execute(text("DELETE FROM system_secrets WHERE key='fikir_haiku_gecisi'"))
+    init_db()
+    ai = {a["anahtar"]: a["deger"] for a in next(b for b in c.get("/api/ayarlar").json()["bolumler"]
+                                                 if b["bolum"] == "yapay_zeka")["ayarlar"]}
+    assert ai["yapay_zeka.fikir_saglayici"] == "claude" and ai["yapay_zeka.model"] == "claude-haiku-5-5"
+    assert c.put("/api/ayarlar/yapay_zeka.fikir_saglayici", json={"deger": "yerel"}).status_code == 200
+    init_db()
+    ai = {a["anahtar"]: a["deger"] for a in next(b for b in c.get("/api/ayarlar").json()["bolumler"]
+                                                 if b["bolum"] == "yapay_zeka")["ayarlar"]}
+    assert ai["yapay_zeka.fikir_saglayici"] == "yerel"

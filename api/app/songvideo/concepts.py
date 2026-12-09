@@ -175,8 +175,8 @@ def _guard() -> None:
 
 def ai_settings(s) -> dict:
     g = lambda k, d: settings_store.get(s, f"yapay_zeka.{k}", d)  # noqa: E731
-    provider = str(g("fikir_saglayici", "yerel")).strip().lower()
-    return {"saglayici": "claude" if provider == "claude" else "yerel", "model": str(g("model", "claude-opus-5-5")),
+    provider = str(g("fikir_saglayici", "claude")).strip().lower()
+    return {"saglayici": "claude" if provider == "claude" else "yerel", "model": str(g("model", "claude-haiku-5-5")),
             "yerel_model": str(g("yerel_model", "qwen3:8b")), "zaman_asimi": float(g("yerel_zaman_asimi_dakika", 15)) * 60,
             "yaraticilik": float(g("yerel_yaraticilik", 0.8))}
 
