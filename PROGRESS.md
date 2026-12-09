@@ -67,6 +67,15 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - 70 test geçti; telefonda baştan sona denendi.
 - **Sıradaki (onay bekliyor):** Aşama 3 — Runway (önce sahte servisle; gerçek deneme yalnızca onayla, 1–2 $ tavan).
 
+## Revizyon — Aşama 3 tamam (2026-12-09, sunucuya henüz kurulmadı)
+- Runway (yapay zekâ ile sahne videosu) altyapısı: varsayılan KAPALI, anahtar `.env`'de (`anahtar-ekle.sh` seçenek 4).
+- Üretmeden önce ücretsiz maliyet tahmini; dolar tutarı gösterilip onay alınmadan başlamaz.
+- Sınırlar Ayarlar'dan: günlük $10, aylık $50, parti başı $30 + genel günlük bütçe ($5) da sınırlar.
+- Görev kimliği hemen kaydedilir (iki kez ödeme yok); iptalde açık görevler Runway'de de iptal edilir; tekrar denemede yalnızca eksik sahneler yeniden üretilir.
+- Ayarlar'da Runway paneli: bağlantı testi, fiyatları güncelle, harcama geçmişi.
+- Ek düzeltme: Daktilo stilinde kanca yazısı güvenli alanın dışına taşıyordu; yazı tipi genişliğine göre satır kırma eklendi.
+- 72 test geçti (Runway sahte servisle; gerçek Runway çağrısı yapılmadı). Gerçek deneme yalnızca onayla, 1–2 $ tavan.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

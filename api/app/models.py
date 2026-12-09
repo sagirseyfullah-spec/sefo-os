@@ -389,6 +389,9 @@ class ProductionItem(Base):
     thumb_path: Mapped[str | None] = mapped_column(Text)
     output_info: Mapped[dict | None] = mapped_column(Json)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    # Yapay zekâ motoru (Runway) kayıtları: {"tahmin_usd", "harcanan_usd", "gorevler": [...]}. Görev numarası oluşturulur
+    # oluşturulmaz buraya yazılır; işçi yeniden başlasa da aynı görev tekrar (ikinci kez ücret ödenerek) başlatılmaz.
+    ai: Mapped[dict | None] = mapped_column(Json)
     error: Mapped[str | None] = mapped_column(Text)
     decision_note: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[str | None] = mapped_column(String(120))

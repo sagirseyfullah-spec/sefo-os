@@ -5,10 +5,10 @@ import { useCallback, useState } from "react";
 import { api, fmtDate, fmtDur } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
 import QualityBadge from "@/components/QualityBadge";
-import { ITEM_STATUS_TR, planText, type Batch, type Item } from "@/lib/songVideo";
+import { ITEM_STATUS_TR, planText, retryItem, usd, type Batch, type Item, type RunwayBudget } from "@/lib/songVideo";
 
 type ListRes = {
-  partiler: Batch[];
+  partiler: Batch[]; runway_butce?: RunwayBudget;
   kuyruk: { sirada: number; uretiliyor: number; su_an: { uretim_id: number; ilerleme: number; mesaj: string | null } | null; bekleyen_baska_is: number };
 };
 
@@ -33,7 +33,8 @@ function ItemLine({ it, onChange }: { it: Item; onChange: () => void }) {
         : <div style={{ width: 54, height: 96, borderRadius: 6, background: "var(--surface-2)" }} />}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="small"><strong>#{it.id} · {it.fikir.baslik || "Fikir"}</strong> <span className="badge">{ITEM_STATUS_TR[it.durum] ?? it.durum}</span></div>
-        <div className="muted small">{planText(it.plan, it.icerik_turu === "lyrics" || !!it.bilgi?.soz_satiri)}</div>
+        <div className="muted small">{it.arac === "runway" ? `Runway ${it.ai?.model ?? ""} · ` : ""}{planText(it.plan, it.icerik_turu === "lyrics" || !!it.bilgi?.soz_satiri)}</div>
+        {it.ai && <div className="muted small">Sahne {it.ai.hazir_sahne}/{it.ai.sahne}{it.ai.suren ? ` · ${it.ai.suren} sahne Runway'de sürüyor` : ""} · harcanan {usd(it.ai.harcanan_usd)}{it.ai.basarisiz.length ? ` · ${it.ai.basarisiz.length} başarısız deneme` : ""}</div>}
         {pct !== null && <><div className="bar"><div style={{ width: `${pct}%` }} /></div><div className="muted small">{it.is?.mesaj} · %{pct}</div></>}
         {it.durum === "sirada" && it.yeniden_uretim > 0 && <div className="muted small">Kalite kontrolden kaldı, farklı görüntülerle yeniden üretilecek</div>}
         {it.durum === "hata" && <div className="err small">{it.hata || it.is?.hata || "Hata"}</div>}
@@ -41,7 +42,8 @@ function ItemLine({ it, onChange }: { it: Item; onChange: () => void }) {
         {err && <div className="err small">{err}</div>}
         <div className="row small" style={{ marginTop: 4 }}>
           {busy && <button className="btn" onClick={() => act("iptal")}>İptal et</button>}
-          {(it.durum === "hata" || it.durum === "iptal") && <button className="btn" onClick={() => act("tekrar")}>Tekrar dene</button>}
+          {(it.durum === "hata" || it.durum === "iptal") && <button className="btn" onClick={async () => {
+            setErr(""); try { if (await retryItem(it)) onChange(); } catch (e) { setErr((e as Error).message); } }}>Tekrar dene</button>}
           {it.durum === "elendi" && <button className="btn" onClick={() => act("onaya-gonder")}>Yine de onaya gönder</button>}
           {["hazir", "onaylandi", "reddedildi", "elendi"].includes(it.durum) && <a className="btn" href={`/api/uretimler/${it.id}/video?indir=true`}>İndir</a>}
         </div>
@@ -59,7 +61,15 @@ function BatchCard({ b, onChange }: { b: Batch; onChange: () => void }) {
     if (ask && !confirm(ask)) return;
     setErr("");
     try { await api(`/uretim-partileri/${b.id}/${path}`, { method: "POST" }); onChange(); detail.refresh(); }
-    catch (e) { setErr((e as Error).message); }
+    catch (e) {
+      // Runway: hatalıları yeniden denemek ek tutar ister; sunucunun söylediği tutar sorulur.
+      const m = (e as Error).message.match(/yaklaşık ([\d.]+) \$/);
+      if (path === "hatalilari-tekrar" && m && confirm(`${(e as Error).message}\n\nYaklaşık ${usd(Number(m[1]))} harcanacak. Onaylıyor musunuz?`)) {
+        try { await api(`/uretim-partileri/${b.id}/${path}?onay_usd=${m[1]}`, { method: "POST" }); onChange(); detail.refresh(); return; }
+        catch (e2) { setErr((e2 as Error).message); return; }
+      }
+      setErr((e as Error).message);
+    }
   };
   const pct = b.istenen ? Math.round((100 * b.biten) / b.istenen) : 0;
   return (
@@ -75,6 +85,7 @@ function BatchCard({ b, onChange }: { b: Batch; onChange: () => void }) {
       <div className="bar"><div style={{ width: `${pct}%` }} /></div>
       <div className="small" style={{ marginTop: 6 }}>
         <strong>{b.hazir_olan} / {b.istenen}</strong> video hazır
+        {b.maliyet && (b.maliyet.harcanan_usd > 0 || b.maliyet.ayrilan_usd > 0) && <span> · harcanan {usd(b.maliyet.harcanan_usd)}{b.maliyet.ayrilan_usd > 0 ? `, ayrılmış ${usd(b.maliyet.ayrilan_usd)}` : ""}</span>}
         <span className="muted"> · {COUNT_ORDER.filter(([k]) => b.durumlar[k]).map(([k, l]) => `${b.durumlar[k]} ${l}`).join(" · ")}</span>
       </div>
       {err && <div className="err small">{err}</div>}
@@ -106,6 +117,9 @@ export default function ProductionCenter() {
           {q.bekleyen_baska_is > 0 && <div className="muted">Ayrıca {q.bekleyen_baska_is} başka iş (ör. şarkı analizi, fikir üretimi) sırada; videolarla aynı sırayı paylaşır.</div>}
         </div>
       )}
+      {res.data?.runway_butce && (res.data.runway_butce.bugun_usd > 0 || res.data.runway_butce.ayrilan_usd > 0) && (
+        <div className="card small">Runway bugün {usd(res.data.runway_butce.bugun_usd)} / {usd(res.data.runway_butce.gunluk_limit_usd)} ·
+          bu ay {usd(res.data.runway_butce.bu_ay_usd)} / {usd(res.data.runway_butce.aylik_limit_usd)} · süren üretimler için ayrılmış {usd(res.data.runway_butce.ayrilan_usd)}</div>)}
       {res.error && <div className="err">{res.error}</div>}
       {res.data && !res.data.partiler.length && <p className="muted">Henüz üretim yok. <Link href="/sarki-videolari">Şarkı Videoları</Link> sayfasından başlatabilirsiniz.</p>}
       {res.data?.partiler.map((b) => <BatchCard key={b.id} b={b} onChange={res.refresh} />)}

@@ -21,6 +21,8 @@ class Env(BaseSettings):
     anthropic_api_key: str | None = None
     pexels_api_key: str | None = None
     pixabay_api_key: str | None = None
+    runway_api_key: str | None = None
+    runway_base_url: str = "https://api.dev.runwayml.com"
     google_service_account_file: Path | None = None
     # Sunucudaki ücretsiz yerel yapay zekâ (Ollama). Docker içinde servis adıyla erişilir, dışarıya açık değildir.
     ollama_url: str = "http://ollama:11434"

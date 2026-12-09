@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, getName, setName } from "@/lib/api";
 import LyricStyleEditor from "@/components/LyricStyleEditor";
+import RunwayPanel from "@/components/RunwayPanel";
 
 type Setting = { anahtar: string; deger: unknown; aciklama: string };
 type Section = { bolum: string; baslik: string; ayarlar: Setting[] };
@@ -154,10 +155,13 @@ export default function SettingsPage() {
       </div>
 
       {sections.map((sec) => (
-        <div className="card" key={sec.bolum}>
-          <h2>{sec.baslik}</h2>
-          {sec.ayarlar.map((s) => <SettingField key={s.anahtar} s={s} />)}
-        </div>
+        <Fragment key={sec.bolum}>
+          <div className="card">
+            <h2>{sec.baslik}</h2>
+            {sec.ayarlar.map((s) => <SettingField key={`${s.anahtar}-${JSON.stringify(s.deger)}`} s={s} />)}
+          </div>
+          {sec.bolum === "runway" && <RunwayPanel onPricesChanged={load} />}
+        </Fragment>
       ))}
 
       <h2 style={{ marginTop: 28 }}>Stil ön ayarları</h2>

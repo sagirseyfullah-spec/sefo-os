@@ -17,14 +17,15 @@ from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
 from ..models import Job, LyricsSync, ProductionBatch, ProductionItem, Song, SongSection, SongSegment, SongVideo, StylePreset, ViralFormat
-from ..songvideo import concepts, lyrics_ass, project, segment, variety, waveform
+from .. import storage
+from ..songvideo import concepts, engines, lyrics_ass, project, segment, variety, waveform
 from ..songvideo.render import FONTS_DIR, _filter_path
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_access)])
 DECISIONS = {"onayla": "onaylandi", "reddet": "reddedildi", "geri_al": "hazir"}
 ITEM_STATUS = ("sirada", "uretiliyor", "hazir", "onaylandi", "reddedildi", "elendi", "hata", "iptal")
 DONE = ("hazir", "onaylandi", "reddedildi")
-ENGINES = {"telifsiz": "Telifsiz Görüntüler", "runway": "Runway", "free_ai": "Free AI"}
+ENGINES = {"telifsiz": "Telifsiz Görüntüler", "runway": "Runway", "ucretsiz_ai": "Ücretsiz AI", "karma": "Karma"}
 
 
 def _job(s: Session, type_: str, key: str, val: int) -> Job | None:
@@ -74,7 +75,7 @@ def _item_out(it: ProductionItem, song_title: str | None = None, job: Job | None
         "bitis_zamani": it.finished_at.isoformat() if it.finished_at else None,
         "is": _job_out(job) if job is not None else None,
         "parti_id": it.batch_id, "plan": it.plan or {}, "kalite": _qc_out(it.qc), "yeniden_uretim": int(it.regen_count or 0),
-        "nedenler": it.decision_reasons or [],
+        "nedenler": it.decision_reasons or [], "ai": engines.summary(it),
     }
 
 
@@ -496,17 +497,72 @@ def pick_idea(vid: int, body: PickIn, request: Request, s: Session = Depends(get
 
 
 class ProduceIn(BaseModel):
-    adetler: dict[str, int] | None = None     # {"<fikir sırası>": adet}; verilmezse seçili her fikirden 1
-    arac: str = Field(default="telifsiz", pattern="^(telifsiz)$")
+    adetler: dict[str, int] | None = None     # {"<fikir sırası>": adet}; verilmezse seçili her fikirden 1 (arac motoruyla)
+    arac: str = Field(default="telifsiz", pattern="^(telifsiz|runway)$")
+    # Motor başına fikir adetleri: {"telifsiz": {"0": 3}, "runway": {"0": 2}}. Verilirse adetler/arac yerine kullanılır.
+    motor_adetleri: dict[str, dict[str, int]] | None = None
+    # Runway videosu varsa kullanıcının ekranda gördüğü ve onayladığı tahmini tutar; gerçek tahmin bunu aşarsa parti açılmaz.
+    onaylanan_tutar_usd: float | None = Field(default=None, ge=0)
     istek_anahtari: str | None = Field(default=None, min_length=8, max_length=64)   # aynı istek iki kez parti açmasın
 
 
+class EstimateIn(BaseModel):
+    motor_adetleri: dict[str, dict[str, int]]
+
+
+def _engine_counts(s: Session, v: SongVideo, ideas: list[dict], sel: list[int], body_counts: dict | None,
+                   fallback: dict[str, int] | None, fallback_engine: str) -> dict[str, dict[int, int]]:
+    cap = int(_cfg(s).get("fikir_basina_azami_adet", 10))
+    raw = body_counts if body_counts is not None else {fallback_engine: {str(i): (fallback or {}).get(str(i), 1) for i in sel}}
+    out: dict[str, dict[int, int]] = {}
+    for eng, m in raw.items():
+        if eng not in engines.ENGINES:
+            raise HTTPException(422, f"Bilinmeyen üretim motoru: {eng}")
+        c = {i: max(0, min(cap, int((m or {}).get(str(i), 0)))) for i in sel}
+        if sum(c.values()):
+            out[eng] = c
+    return out
+
+
+def _runway_groups(s: Session, v: SongVideo, ideas: list[dict], counts: dict[int, int]) -> list[tuple[bool, int]]:
+    settings = project.merged(v.content_type or "lyrics", v.settings, _cfg(s))
+    return [(project.bars_per_shot(settings, ideas[i]) == 0, n) for i, n in counts.items() if n]
+
+
+def _engine_errors(s: Session, wanted: dict[str, dict[int, int]]) -> None:
+    st = {e["id"]: e for e in engines.status(s)}
+    for eng in wanted:
+        if not st[eng]["acik"]:
+            raise HTTPException(409, f"{st[eng]['ad']} kullanılamıyor: {st[eng]['neden']}")
+
+
+@router.get("/uretim-motorlari")
+def engine_list(s: Session = Depends(get_session)) -> dict:
+    """Üretim motorları ve Runway bütçe durumu (anahtar gösterilmez)."""
+    return {"motorlar": engines.status(s), "runway_butce": engines.budget(s)}
+
+
+@router.post("/sarki-videolari/{vid}/maliyet")
+def estimate_cost(vid: int, body: EstimateIn, s: Session = Depends(get_session)) -> dict:
+    """Başlatmadan önce özet: motor başına adet ve Runway'in tahmini tutarı. Hiçbir ücretli işlem yapmaz."""
+    v = _get(s, vid)
+    ideas = [concepts.normalize_idea(x) for x in (v.ideas or [])]
+    sel = [i for i in (v.selected or []) if i < len(ideas)]
+    wanted = _engine_counts(s, v, ideas, sel, body.motor_adetleri, None, "telifsiz")
+    out = {"motorlar": {e: sum(c.values()) for e, c in wanted.items()}, "toplam": sum(sum(c.values()) for c in wanted.values()),
+           "runway": None, "sure": round(float(v.end - v.start), 1) if v.start is not None and v.end is not None else None}
+    if "runway" in wanted and v.start is not None and v.end is not None:
+        out["runway"] = engines.plan_batch(s, float(v.end - v.start), _runway_groups(s, v, ideas, wanted["runway"]))
+    return out
+
+
 def _new_items(s: Session, batch: ProductionBatch, entries: list[tuple[int | None, dict, int]], settings: dict,
-               base: dict, who: str | None, previous_by_idea: dict | None = None) -> list[int]:
-    """entries: (fikir sırası, fikir, adet). Her video için çeşitlilik planı çıkarılır ve iş adil sırayla kuyruğa girer."""
+               base: dict, who: str | None, previous_by_idea: dict | None = None, k0: int = 0) -> list[int]:
+    """entries: (fikir sırası, fikir, adet). Her video için çeşitlilik planı çıkarılır ve iş adil sırayla kuyruğa girer.
+    Runway videosunun tahmini tutarı oluşturulurken ayrılır (rezerve)."""
     cfg = _cfg(s)
     opts = variety.options(s)
-    ids, k = [], 0
+    ids, k = [], k0
     for idx, idea, n in entries:
         prev = (previous_by_idea or {}).get(idx)
         if prev is None:
@@ -516,12 +572,15 @@ def _new_items(s: Session, batch: ProductionBatch, entries: list[tuple[int | Non
         for plan in plans:
             it = ProductionItem(**base, batch_id=batch.id, idea_index=idx, idea=idea, settings=settings, plan=plan,
                                 status="sirada", created_by=who)
+            if base.get("engine") == "runway":
+                it.ai = engines.init_ai(s, base["model"], idea, float(base["end"] - base["start"]),
+                                        project.bars_per_shot(settings, idea) == 0)
             s.add(it)
             s.flush()
             queue.enqueue(s, "uretim_ogesi", {"item_id": it.id, "parti_id": batch.id, "adil_sira": k}, created_by=who)
             ids.append(it.id)
             k += 1
-    batch.total = len(ids)
+    batch.total = int(batch.total or 0) + len(ids)
     return ids
 
 
@@ -542,25 +601,40 @@ def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(ge
     if not sel:
         raise HTTPException(409, "Önce en az bir fikir seçin")
     cfg = _cfg(s)
-    cap = int(cfg.get("fikir_basina_azami_adet", 10))
-    counts = {i: max(0, min(cap, int((body.adetler or {}).get(str(i), 1)))) for i in sel}
-    if sum(counts.values()) == 0:
+    wanted = _engine_counts(s, v, ideas, sel, body.motor_adetleri, body.adetler, body.arac)
+    if not wanted:
         raise HTTPException(422, "Üretilecek video adedi 0")
+    _engine_errors(s, wanted)
     for i in sel:
-        if counts[i] and not ideas[i].get("arama_kelimeleri"):
+        if wanted.get("telifsiz", {}).get(i) and not ideas[i].get("arama_kelimeleri"):
             raise HTTPException(422, f"{i + 1}. fikirde en az bir görüntü arama kelimesi olmalı")
+    rw = None
+    if "runway" in wanted:
+        rw = engines.plan_batch(s, float(v.end - v.start), _runway_groups(s, v, ideas, wanted["runway"]))
+        if rw["neden"]:
+            raise HTTPException(409, rw["neden"])
+        if body.onaylanan_tutar_usd is None or rw["toplam_usd"] > float(body.onaylanan_tutar_usd) + 0.005:
+            raise HTTPException(409, f"Runway tutarı onaylanmadı ya da değişti (yaklaşık {rw['toplam_usd']:.2f} $); özeti yeniden onaylayın")
     settings = project.merged(v.content_type or "lyrics", v.settings, cfg)
+    totals: dict[int, int] = {}
+    for c in wanted.values():
+        for i, n in c.items():
+            totals[i] = totals.get(i, 0) + n
     batch = ProductionBatch(artist_id=v.artist_id, project_id=v.id, song_id=v.song_id, request_key=body.istek_anahtari,
-                            content_type=v.content_type or "lyrics", engine=body.arac,
-                            requested={str(i): counts[i] for i in sel if counts[i]}, start=v.start, end=v.end,
-                            created_by=actor(request))
+                            content_type=v.content_type or "lyrics", engine=next(iter(wanted)) if len(wanted) == 1 else "karma",
+                            requested={str(i): n for i, n in totals.items() if n}, start=v.start, end=v.end,
+                            created_by=actor(request), total=0)
     s.add(batch)
     s.flush()
-    base = {"artist_id": v.artist_id, "project_id": v.id, "song_id": v.song_id, "start": v.start, "end": v.end,
-            "content_type": v.content_type or "lyrics", "engine": body.arac}
-    created = _new_items(s, batch, [(i, ideas[i], counts[i]) for i in sel if counts[i]], settings, base, actor(request))
-    audit(s, request, "sarki_videosu_uret", {"video_id": vid, "parti_id": batch.id, "adet": len(created)})
-    return {"parti_id": batch.id, "uretimler": created, "toplam": len(created), "tahmini_maliyet_usd": 0.0}
+    created: list[int] = []
+    for eng, c in wanted.items():
+        base = {"artist_id": v.artist_id, "project_id": v.id, "song_id": v.song_id, "start": v.start, "end": v.end,
+                "content_type": v.content_type or "lyrics", "engine": eng, "model": rw["model"] if eng == "runway" else None}
+        created += _new_items(s, batch, [(i, ideas[i], c[i]) for i in sel if c.get(i)], settings, base, actor(request), k0=len(created))
+    cost = rw["toplam_usd"] if rw else 0.0
+    audit(s, request, "sarki_videosu_uret", {"video_id": vid, "parti_id": batch.id, "adet": len(created),
+                                             "motorlar": {e: sum(c.values()) for e, c in wanted.items()}, "tahmini_usd": cost})
+    return {"parti_id": batch.id, "uretimler": created, "toplam": len(created), "tahmini_maliyet_usd": cost}
 
 
 @router.delete("/sarki-videolari/{vid}")
@@ -650,21 +724,56 @@ def send_to_review(iid: int, request: Request, s: Session = Depends(get_session)
     return {"durum": it.status}
 
 
+def cancel_production(s: Session, it: ProductionItem) -> None:
+    """Videoyu iptal eder; Runway'de süren görevleri de ayrı bir işle durdurur (boşuna ücret işlemesin)."""
+    j = _job(s, "uretim_ogesi", "item_id", it.id)
+    if j and j.status in queue.ACTIVE:
+        queue.request_cancel(s, j)
+    it.status, it.finished_at = "iptal", datetime.now(timezone.utc)
+    if it.engine == "runway" and any(t.get("durum") in ("PENDING", "THROTTLED", "RUNNING") for t in (it.ai or {}).get("gorevler") or []):
+        queue.enqueue(s, "runway_iptal", {"item_id": it.id}, priority=10)
+
+
+def retry_runway(s: Session, it: ProductionItem, approved: float | None) -> float:
+    """Hata vermiş/iptal edilmiş Runway videosunu yeniden başlatmadan önce ek tutarı kontrol eder ve ayırır."""
+    new, extra = engines.resume_cost(it, engines.runway_cfg(s))
+    st = {e["id"]: e for e in engines.status(s)}["runway"]
+    if extra > 0 and not st["acik"]:
+        raise HTTPException(409, f"Runway kullanılamıyor: {st['neden']}")
+    reason = engines.check(s, extra, batch_id=it.batch_id, exclude_id=it.id) if extra > 0 else None
+    if reason:
+        raise HTTPException(409, reason)
+    if extra > 0 and (approved is None or extra > approved + 0.005):
+        raise HTTPException(409, f"Bu video için yaklaşık {extra:.2f} $ daha harcanacak; onaylayın")
+    it.ai = new
+    return extra
+
+
+@router.get("/uretimler/{iid}/tekrar-maliyet")
+def retry_cost(iid: int, s: Session = Depends(get_session)) -> dict:
+    """Yeniden üretmenin tahmini Runway tutarı (ücretsiz hesap)."""
+    it = _item(s, iid)
+    if it.engine != "runway":
+        return {"usd": 0.0}
+    if it.status in ("hata", "iptal"):
+        return {"usd": engines.resume_cost(it, engines.runway_cfg(s))[1], "devam": True}
+    model = (it.ai or {}).get("model") or it.model or "gen4.5"
+    single = project.bars_per_shot(project.merged(it.content_type, it.settings, _cfg(s)), concepts.normalize_idea(it.idea)) == 0
+    return {"usd": engines.estimate(model, float(it.end - it.start), single, engines.runway_cfg(s))["usd"], "devam": False}
+
+
 @router.post("/uretimler/{iid}/iptal")
 def cancel_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
     it = _item(s, iid)
     if it.status not in ("sirada", "uretiliyor"):
         raise HTTPException(409, "Yalnızca sırada ya da üretilmekte olan videolar iptal edilebilir")
-    j = _job(s, "uretim_ogesi", "item_id", iid)
-    if j and j.status in queue.ACTIVE:
-        queue.request_cancel(s, j)
-    it.status, it.finished_at = "iptal", datetime.now(timezone.utc)
+    cancel_production(s, it)
     audit(s, request, "uretim_iptal", {"uretim_id": iid})
     return {"durum": it.status}
 
 
 @router.post("/uretimler/{iid}/tekrar")
-def retry_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def retry_item(iid: int, request: Request, onay_usd: float | None = None, s: Session = Depends(get_session)) -> dict:
     """Başarısız ya da iptal edilen videoyu yeniden üretir; bitmiş (ör. reddedilmiş) videodan aynı fikirle yeni bir varyasyon üretir."""
     it = _item(s, iid)
     if it.status in ("sirada", "uretiliyor"):
@@ -673,6 +782,8 @@ def retry_item(iid: int, request: Request, s: Session = Depends(get_session)) ->
     if j and j.status in queue.ACTIVE:
         raise HTTPException(409, "Bu video zaten sırada")
     if it.status in ("hata", "iptal"):
+        if it.engine == "runway":
+            retry_runway(s, it, onay_usd)
         it.status, it.error, it.started_at, it.finished_at = "sirada", None, None, None
         queue.enqueue(s, "uretim_ogesi", {"item_id": iid, "parti_id": it.batch_id, "adil_sira": 0}, created_by=actor(request))
         audit(s, request, "uretim_tekrar", {"uretim_id": iid})
@@ -684,6 +795,17 @@ def retry_item(iid: int, request: Request, s: Session = Depends(get_session)) ->
     s.flush()
     base = {"artist_id": it.artist_id, "project_id": it.project_id, "song_id": it.song_id, "start": it.start, "end": it.end,
             "content_type": it.content_type, "engine": it.engine, "model": it.model}
+    if it.engine == "runway":
+        need = retry_cost(iid, s)["usd"]
+        st = {e["id"]: e for e in engines.status(s)}["runway"]
+        if not st["acik"]:
+            raise HTTPException(409, f"Runway kullanılamıyor: {st['neden']}")
+        reason = engines.check(s, need)
+        if reason:
+            raise HTTPException(409, reason)
+        if onay_usd is None or need > onay_usd + 0.005:
+            raise HTTPException(409, f"Bu varyasyon yaklaşık {need:.2f} $ tutacak; onaylayın")
+        base["model"] = (it.ai or {}).get("model") or it.model or "gen4.5"
     prev = variety.existing_plans(s, it.project_id, it.idea_index) if it.project_id else [it.plan or {}]
     ids = _new_items(s, batch, [(it.idea_index, it.idea, 1)], it.settings or {}, base, actor(request), {it.idea_index: prev})
     audit(s, request, "uretim_varyasyon", {"uretim_id": iid, "yeni_id": ids[0]})
@@ -698,6 +820,9 @@ def delete_item(iid: int, request: Request, s: Session = Depends(get_session)) -
     for p in (it.output_path, it.thumb_path):
         if p:
             Path(p).unlink(missing_ok=True)
+    if it.ai:
+        import shutil
+        shutil.rmtree(storage.ai_scene_dir(it.id), ignore_errors=True)
     s.delete(it)
     audit(s, request, "uretim_sil", {"uretim_id": iid})
     return {"silindi": True}

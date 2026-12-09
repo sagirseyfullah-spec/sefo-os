@@ -87,6 +87,13 @@ def item_thumb(item_id: int) -> Path:
     return song_video_dir() / f"uretim_{item_id}.jpg"
 
 
+def ai_scene_dir(item_id: int) -> Path:
+    """Runway'den indirilen sahneler (bir videonun yapay zekâ görüntüleri; tekrar ödeme yapılmadan yeniden kullanılır)."""
+    p = root() / "ciktilar" / "ai_sahneler" / str(int(item_id))
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def waveform_cache(song_id: int) -> Path:
     p = root() / "cache" / "dalga"
     p.mkdir(parents=True, exist_ok=True)

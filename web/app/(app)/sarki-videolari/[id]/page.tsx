@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, fmtDur } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
-import { GECIS_TR, ITEM_STATUS_TR, STATUS_TR, TYPE_TR, YAZI_TR, planText, type Idea, type Item, type JobInfo, type Project, type Settings } from "@/lib/songVideo";
+import { GECIS_TR, ITEM_STATUS_TR, STATUS_TR, TYPE_TR, YAZI_TR, planText, retryItem, usd, type Engine, type Idea, type Item, type JobInfo, type Project, type RunwayBudget, type RunwayPlan, type Settings } from "@/lib/songVideo";
 import QualityBadge from "@/components/QualityBadge";
 import { ANIM_TR, POS_TR, StylePreview, styleOptions, type Preset } from "@/components/LyricStyleEditor";
 
@@ -189,25 +189,56 @@ function SettingsCard({ v, styles, moods, effects, motions, refresh }: { v: Proj
 }
 
 function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh: () => void }) {
-  const [counts, setCounts] = useState<Record<number, number>>({});
+  // counts[motor][fikir] = adet. Varsayılan: her seçili fikirden 1 telifsiz video.
+  const [counts, setCounts] = useState<Record<string, Record<number, number>>>({});
+  const [engines, setEngines] = useState<Engine[]>([]);
+  const [budget, setBudget] = useState<RunwayBudget | null>(null);
+  const [plan, setPlan] = useState<RunwayPlan | null>(null);
   const [msg, setMsg] = useState("");
   const [sending, setSending] = useState(false);
   const [batchId, setBatchId] = useState<number | null>(null);
   // Aynı tıklama iki kez gönderilse (çift tıklama, bağlantı tekrarı) sunucu ikinci bir parti açmaz.
   const key = useRef<string>("");
-  const n = (i: number) => counts[i] ?? 1;
-  const total = v.secili.reduce((t, i) => t + n(i), 0);
+  useEffect(() => {
+    api<{ motorlar: Engine[]; runway_butce: RunwayBudget }>("/uretim-motorlari")
+      .then((r) => { setEngines(r.motorlar); setBudget(r.runway_butce); }).catch(() => {});
+  }, []);
+  const n = (e: string, i: number) => counts[e]?.[i] ?? (e === "telifsiz" ? 1 : 0);
+  const set = (e: string, i: number, x: number) => setCounts({ ...counts, [e]: { ...(counts[e] ?? {}), [i]: Math.max(0, Math.min(10, x || 0)) } });
+  const shown = engines.length ? engines : [{ id: "telifsiz", ad: "Telifsiz (Pixabay, ücretsiz)", acik: true, neden: null, ucretli: false }];
+  const active = shown.filter((e) => e.acik);
+  const body = () => Object.fromEntries(active.map((e) => [e.id, Object.fromEntries(v.secili.map((i) => [String(i), n(e.id, i)]))]));
+  const perEngine = Object.fromEntries(active.map((e) => [e.id, v.secili.reduce((t, i) => t + n(e.id, i), 0)]));
+  const total = Object.values(perEngine).reduce((a, b) => a + b, 0);
+  const rwCount = perEngine.runway ?? 0;
+  const sig = JSON.stringify([body(), v.baslangic, v.bitis]);
+  useEffect(() => {
+    if (!rwCount) { setPlan(null); return; }
+    const t = setTimeout(() => {
+      api<{ runway: RunwayPlan | null }>(`/sarki-videolari/${v.id}/maliyet`, { method: "POST", json: { motor_adetleri: JSON.parse(sig)[0] } })
+        .then((r) => setPlan(r.runway)).catch((e) => setPlan({ model: null, toplam_usd: 0, toplam_kredi: 0, sahne: 0, video: rwCount, neden: (e as Error).message }));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [sig, rwCount, v.id]);
+  const blocked = rwCount > 0 && (!plan || !!plan.neden);
   const go = async () => {
     if (sending) return;
+    if (rwCount > 0) {
+      if (!plan || plan.neden) return;
+      const ok = confirm(`${rwCount} Runway videosu üretilecek (${plan.model_adi ?? plan.model}, toplam ${plan.sahne} sahne).\n\n` +
+        `Yaklaşık ${usd(plan.toplam_usd)} harcanacak (Runway hesabınızdaki krediden). Başarısız sahneler en fazla Ayarlar'daki sayı kadar yeniden denenir; ` +
+        `limitleri aşacaksa durur.\n\nOnaylıyor musunuz?`);
+      if (!ok) return;
+    }
     setSending(true); setMsg(""); setBatchId(null);
     if (!key.current) key.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
     try {
       const r = await api<{ toplam: number; parti_id: number }>(`/sarki-videolari/${v.id}/uret`, { method: "POST",
-        json: { arac: "telifsiz", adetler: Object.fromEntries(v.secili.map((i) => [String(i), n(i)])), istek_anahtari: key.current } });
+        json: { motor_adetleri: body(), istek_anahtari: key.current, ...(rwCount > 0 && plan ? { onaylanan_tutar_usd: plan.toplam_usd } : {}) } });
       key.current = "";
       setBatchId(r.parti_id);
       setMsg(`✓ ${r.toplam} video sıraya alındı. Siteyi kapatabilirsiniz; üretim sunucuda sürer, bitenler kalite kontrolden geçip Onay Merkezi'ne düşer.`); refresh();
-    } catch (e) { setMsg((e as Error).message); }
+    } catch (e) { key.current = ""; setMsg((e as Error).message); }
     setSending(false);
   };
   return (
@@ -216,24 +247,53 @@ function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh:
       {!v.secili.length && <p className="muted small">Üretmek için yukarıdan en az bir fikir seçin (birden fazla seçebilirsiniz).</p>}
       {v.secili.length > 0 && (
         <>
-          <div className="small muted" style={{ marginBottom: 6 }}>Üretim aracı</div>
-          <div className="row small" style={{ marginBottom: 10 }}>
-            <label className="row"><input type="checkbox" checked readOnly /> Telifsiz Görüntüler (Pixabay, ücretsiz)</label>
-            <label className="row muted"><input type="checkbox" disabled /> Runway (ücretli — sonraki aşamada bağlanacak)</label>
-            <label className="row muted"><input type="checkbox" disabled /> Free AI (GPU sunucusu bağlı değil)</label>
+          <div className="small muted" style={{ marginBottom: 6 }}>Her fikirden hangi araçla kaç video?</div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="small" style={{ borderCollapse: "collapse", width: "100%" }}>
+              <thead><tr>
+                <th style={{ textAlign: "left", padding: "4px 6px" }}>Fikir</th>
+                {active.map((e) => <th key={e.id} style={{ padding: "4px 6px", fontWeight: 600 }}>{e.id === "telifsiz" ? "Telifsiz" : e.id === "runway" ? "Runway 💲" : e.ad}</th>)}
+              </tr></thead>
+              <tbody>{v.secili.map((i) => (
+                <tr key={i}>
+                  <td style={{ padding: "4px 6px" }}>{i + 1}. {v.fikirler[i]?.baslik}</td>
+                  {active.map((e) => (
+                    <td key={e.id} style={{ padding: "4px 6px", textAlign: "center" }}>
+                      <input className="input" aria-label={`${v.fikirler[i]?.baslik} ${e.ad} adet`} type="number" min={0} max={10} style={{ width: 64 }}
+                        value={n(e.id, i)} onChange={(ev) => set(e.id, i, Number(ev.target.value))} />
+                    </td>))}
+                </tr>))}</tbody>
+            </table>
           </div>
-          {v.secili.map((i) => (
-            <div key={i} className="field"><label>{i + 1}. {v.fikirler[i]?.baslik} — kaç video?</label>
-              <input className="input" type="number" min={0} max={10} value={n(i)} onChange={(e) => setCounts({ ...counts, [i]: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></div>
-          ))}
-          <p className="small" style={{ marginTop: 8 }}>
-            Toplam <strong>{total}</strong> video · tahmini maliyet <strong>$0,00</strong> (telifsiz görüntüler ücretsiz) · tahmini süre ~{Math.max(1, total)} dk
-          </p>
-          <p className="muted small">Aynı fikirden birden fazla video istenirse her biri farklı görüntüler ve (kilitlemediğiniz) farklı renk, efekt, kamera hareketi ve söz stiliyle hazırlanır.</p>
-          <button className="btn primary" disabled={busy || sending || total === 0} onClick={go}>{sending ? "Gönderiliyor…" : `${total} videoyu üret`}</button>
+          {shown.filter((e) => !e.acik).map((e) => <div key={e.id} className="muted small">• {e.ad}: {e.neden}</div>)}
+          <div className="card" style={{ padding: 10, marginTop: 10, background: "transparent" }}>
+            <div className="small"><strong>Özet:</strong> toplam <strong>{total}</strong> video
+              {active.map((e) => perEngine[e.id] ? ` · ${e.id === "telifsiz" ? "Telifsiz" : e.id === "runway" ? "Runway" : e.ad}: ${perEngine[e.id]}` : "").join("")}</div>
+            {rwCount === 0 && <div className="small">Tahmini maliyet <strong>$0,00</strong> (telifsiz görüntüler ücretsiz)</div>}
+            {rwCount > 0 && !plan && <div className="small muted">Runway tutarı hesaplanıyor…</div>}
+            {rwCount > 0 && plan && !plan.neden && (
+              <div className="small">Runway: <strong>{plan.model_adi ?? plan.model}</strong> · {plan.sahne} sahne · tahmini <strong>{usd(plan.toplam_usd)}</strong>
+                {budget && <span className="muted"> · bugün harcanan {usd(budget.bugun_usd)} / {usd(budget.gunluk_limit_usd)}, ayrılmış {usd(budget.ayrilan_usd)}</span>}</div>)}
+            {rwCount > 0 && plan?.neden && <div className="err small">Runway ile başlatılamaz: {plan.neden}</div>}
+          </div>
+          <p className="muted small">Aynı fikirden birden fazla video istenirse her biri farklı görüntüler ve (kilitlemediğiniz) farklı renk, efekt, kamera hareketi ve söz stiliyle hazırlanır.
+            {rwCount > 0 && " Runway videolarında sanatçı taklidi istenmez; Runway'in sesi kullanılmaz, şarkının orijinal sesi çalar."}</p>
+          <button className="btn primary" disabled={busy || sending || total === 0 || blocked} onClick={go}>
+            {sending ? "Gönderiliyor…" : rwCount > 0 && plan && !plan.neden ? `${total} videoyu üret (~${usd(plan.toplam_usd)})` : `${total} videoyu üret`}</button>
         </>
       )}
       {msg && <p className="small">{msg}{batchId && <> <Link href="/uretim-merkezi">Üretim Merkezi&apos;nde izle →</Link></>}</p>}
+    </div>
+  );
+}
+
+function AiLine({ ai }: { ai: NonNullable<Item["ai"]> }) {
+  return (
+    <div className="muted small">
+      Runway {ai.model} · sahne {ai.hazir_sahne}/{ai.sahne}{ai.suren ? ` (${ai.suren} sürüyor)` : ""} · harcanan {usd(ai.harcanan_usd)}
+      {ai.harcanan_usd < ai.tahmin_usd ? ` / ayrılan ${usd(ai.tahmin_usd)}` : ""}
+      {ai.basarisiz.length > 0 && ` · ${ai.basarisiz.length} başarısız deneme`}
+      <details><summary>Sahne istemleri</summary>{ai.istemler.map((p, k) => <div key={k}>{k + 1}. {p}</div>)}</details>
     </div>
   );
 }
@@ -242,6 +302,9 @@ function ItemRow({ it, refresh }: { it: Item; refresh: () => void }) {
   const [err, setErr] = useState("");
   const act = async (path: string, method = "POST") => {
     try { await api(`/uretimler/${it.id}${path}`, { method }); refresh(); } catch (e) { setErr((e as Error).message); }
+  };
+  const retry = async () => {
+    try { if (await retryItem(it)) refresh(); } catch (e) { setErr((e as Error).message); }
   };
   const done = ["hazir", "onaylandi", "reddedildi"].includes(it.durum);
   return (
@@ -255,6 +318,7 @@ function ItemRow({ it, refresh }: { it: Item; refresh: () => void }) {
           <div className="small"><span className="badge">{ITEM_STATUS_TR[it.durum] ?? it.durum}</span> <strong>{it.fikir.baslik}</strong></div>
           <div className="muted small">{it.arac_adi} · {GECIS_TR[String(it.ayarlar.gecis ?? "yz")] ?? ""}{it.bilgi.dongu ? " · döngülü tek görüntü" : ""}</div>
           <div className="muted small">{planText(it.plan, ["soz", "kanca_soz"].includes(String(it.ayarlar.yazi_kullanimi ?? "kanca_soz")))}</div>
+          {it.ai && <AiLine ai={it.ai} />}
           {it.durum === "sirada" && it.yeniden_uretim > 0 && <div className="muted small">Kalite kontrolden kaldı; farklı görüntülerle yeniden üretilecek.</div>}
           {(done || it.durum === "elendi") && <QualityBadge q={it.kalite} />}
           {it.is && ["queued", "running"].includes(it.is.durum) && (
@@ -264,8 +328,8 @@ function ItemRow({ it, refresh }: { it: Item; refresh: () => void }) {
           {err && <div className="err small">{err}</div>}
           <div className="row" style={{ marginTop: 6 }}>
             {["sirada", "uretiliyor"].includes(it.durum) && <button className="btn" onClick={() => act("/iptal")}>İptal</button>}
-            {["hata", "iptal"].includes(it.durum) && <button className="btn" onClick={() => act("/tekrar")}>Tekrar dene</button>}
-            {done && <button className="btn" onClick={() => act("/tekrar")}>Aynı fikirden yeni varyasyon</button>}
+            {["hata", "iptal"].includes(it.durum) && <button className="btn" onClick={() => retry()}>Tekrar dene</button>}
+            {done && <button className="btn" onClick={() => retry()}>Aynı fikirden yeni varyasyon</button>}
             {it.durum === "elendi" && <button className="btn" onClick={() => act("/onaya-gonder")}>Yine de onaya gönder</button>}
             {(done || it.durum === "elendi") && <a className="btn" href={`/api/uretimler/${it.id}/video?indir=true`}>İndir</a>}
             {!["sirada", "uretiliyor"].includes(it.durum) && <button className="btn danger" onClick={() => confirm("Bu video silinsin mi?") && act("", "DELETE")}>Sil</button>}

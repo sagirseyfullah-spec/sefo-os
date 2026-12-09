@@ -88,6 +88,24 @@ settings:
       agirlik_hareket: {value: 0.25, label: "Seçimde görüntüdeki hareket ağırlığı"}
       agirlik_isik: {value: 0.2, label: "Seçimde ışık/efekt değişimi ağırlığı"}
       agirlik_ritim: {value: 0.1, label: "Seçimde müzikal vuruş yoğunluğu ağırlığı"}
+      otomatik_sayi: {value: true, label: "Kesit sayısı otomatik belirlensin (video türüne ve iyi an sayısına göre; iyi an azsa az kesit çıkar, zayıf anla doldurulmaz). Kapalıyken yukarıdaki 'en fazla kaç kesit' kullanılır"}
+      kalite_esigi: {value: 0.75, label: "Bir an, videonun en iyi anının en az bu oranı kadar güçlüyse kesit olabilir (0–1; yüksek = daha seçici)"}
+      uzun_kayit_dakika: {value: 15, label: "Bu kadar dakikadan uzun videolar 'uzun konser kaydı' sayılsın"}
+      tur_tek_sarki_azami: {value: 2, label: "Tek şarkı performansı: en fazla kaç kesit"}
+      tur_tek_sarki_en_kisa: {value: 20, label: "Tek şarkı performansı: kesit en az (saniye)"}
+      tur_seyirci_azami: {value: 3, label: "Seyirci etkileşimi: en fazla kaç kesit"}
+      tur_seyirci_en_kisa: {value: 8, label: "Seyirci etkileşimi: kesit en az (saniye) — komik/kısa anlar 8–10 sn olabilir"}
+      tur_inme_azami: {value: 3, label: "Sahneden inme / seyircinin arasında: en fazla kaç kesit"}
+      tur_inme_en_kisa: {value: 10, label: "Sahneden inme / seyircinin arasında: kesit en az (saniye)"}
+      tur_uzun_kayit_azami: {value: 10, label: "Uzun konser kaydı: en fazla kaç kesit (ayrıca her ~4 dakikaya en fazla 1)"}
+      tur_uzun_kayit_en_kisa: {value: 15, label: "Uzun konser kaydı: kesit en az (saniye)"}
+      tur_diger_azami: {value: 3, label: "Diğer: en fazla kaç kesit"}
+      tur_diger_en_kisa: {value: 8, label: "Diğer: kesit en az (saniye)"}
+      cesitli_kategori: {value: true, label: "Aynı videodan farklı kategorideki anlar tercih edilsin (performans, seyirci, şov…)"}
+      dikey_kirpma: {value: "akilli", label: "Yatay videoyu dikeye çevirme: akilli (hareketin olduğu yeri takip eder; geniş sahnede bulanık arka planla sığdırır), orta (ortadan kırp) ya da sigdir (hep bulanık arka planla sığdır)"}
+      gorsel_analiz: {value: "kapali", label: "Kesitleri yapay zekâ görsel olarak da puanlasın: kapali, yerel (sunucuda, ücretsiz, yavaş) ya da claude (ücretli, kesit başına ~0,001 $)"}
+      yerel_gorsel_model: {value: "gemma3:4b", label: "Görsel puanlama için yerel model (Ollama; görüntü anlayan bir model olmalı, ör. gemma3:4b) — ilk kullanımda bir kez indirilir (~3 GB)"}
+      claude_gorsel_model: {value: "claude-haiku-5-5", label: "Görsel puanlama için Claude modeli (ücretli)"}
 
   drive:
     label: "Google Drive"
@@ -146,6 +164,30 @@ settings:
       kaynak_en_dusuk_yuzde: {value: 37.5, label: "Hazır görüntü dikey kırpıldıktan sonra video yüksekliğinin en az yüzde kaçı kadar çözünürlükte olmalı (altı bulanık görünür; 1920 px videoda %37,5 = 720 px)"}
       guvenli_alan_toleransi_yuzde: {value: 1, label: "Yazı güvenli alanın en fazla yüzde kaç dışına taşabilir"}
       benzerlik_esigi: {value: 8, label: "İki video bu kadar ya da daha benzerse 'çok benzer' sayılır (0–64; düşük = yalnızca neredeyse aynılar)"}
+
+  runway:
+    label: "Runway (ücretli yapay zekâ video)"
+    values:
+      acik: {value: false, label: "Runway ile üretim yapılabilsin (kapalıyken hiçbir Runway harcaması olmaz)"}
+      model: {value: "otomatik", label: "Model: gen4.5 (kaliteli, pahalı), gen4_turbo (ucuz, önce görsel üretir) ya da otomatik (bütçeye sığan en kaliteli)"}
+      sahne_saniye: {value: 5, label: "Her yapay zekâ sahnesi kaç saniye (2–10; 20 sn video = 4 sahne × 5 sn)"}
+      azami_sahne: {value: 8, label: "Bir videoda en fazla kaç yapay zekâ sahnesi üretilsin"}
+      gunluk_limit_usd: {value: 10, label: "Runway günlük harcama limiti ($)"}
+      aylik_limit_usd: {value: 50, label: "Runway aylık harcama limiti ($)"}
+      parti_limit_usd: {value: 30, label: "Tek üretim partisinde en fazla harcama ($)"}
+      basarisiz_sahne_tekrar: {value: 1, label: "Başarısız olan bir sahne en fazla kaç kez yeniden denensin (her deneme ücretlendirilebilir)"}
+      kalite_kontrol_yenilesin: {value: false, label: "Kalite kontrolden kalan Runway videosu otomatik yeniden üretilsin (yeniden ücret öder)"}
+      kredi_usd: {value: 0.01, label: "1 Runway kredisinin dolar karşılığı"}
+      fiyat_gen4_5: {value: 12, label: "Gen-4.5 fiyatı (kredi / saniye) — 'Fiyatları Runway'den güncelle' ile yenilenir"}
+      fiyat_gen4_turbo: {value: 5, label: "Gen-4 Turbo fiyatı (kredi / saniye)"}
+      fiyat_gen4_image: {value: 5, label: "Başlangıç görseli fiyatı (gen4_image, kredi / görsel)"}
+      sorgu_saniye: {value: 10, label: "Runway'deki görev kaç saniyede bir kontrol edilsin"}
+      insan_olmasin: {value: true, label: "Yapay zekâ sahnelerinde tanınabilir insan yüzü istenmesin (sanatçı taklidi riski olmasın)"}
+
+  ucretsiz_ai:
+    label: "Ücretsiz AI (kendi GPU sunucumuz)"
+    values:
+      gpu_adresi: {value: "", label: "GPU sunucusunun adresi (boşken Ücretsiz AI kapalıdır; bu sunucuda GPU yok)"}
 
   onay:
     label: "Onay Merkezi"

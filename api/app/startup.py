@@ -41,6 +41,8 @@ MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS ix_song_videos_artist_id ON song_videos (artist_id)",
     "CREATE INDEX IF NOT EXISTS ix_production_items_artist_id ON production_items (artist_id)",
     "CREATE INDEX IF NOT EXISTS ix_production_items_batch_id ON production_items (batch_id)",
+    # Aşama 3: yapay zekâ üretim görevleri (Runway görev numaraları, tahmini ve gerçek maliyet)
+    "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS ai JSONB",
 ]
 
 

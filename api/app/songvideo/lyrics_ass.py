@@ -11,6 +11,10 @@ import re
 
 # Sunucu imajına kurulu yazı tipleri (api/fonts). Bilinmeyen ad gelirse ilk sıradaki kullanılır.
 INSTALLED_FONTS = ["Poppins", "Anton", "Bebas Neue", "Archivo Black", "DM Serif Display", "Abril Fatface", "Space Mono"]
+# Yazı tiplerinin ortalama harf genişliği (em oranı; Türkçe örnek metinle yazı tipi dosyalarından ölçüldü).
+# Satır bölmede kullanılır: geniş yazı tiplerinde (ör. Space Mono) satır güvenli alana sığacak kadar kısa tutulur.
+FONT_WIDTH = {"Poppins": 0.537, "Anton": 0.409, "Bebas Neue": 0.338, "Archivo Black": 0.589, "DM Serif Display": 0.475,
+              "Abril Fatface": 0.496, "Space Mono": 0.612}
 ANIMATIONS = ["yok", "belirme", "buyume", "karaoke", "kelime"]
 POSITIONS = ["alt", "orta", "ust", "otomatik"]
 
@@ -63,6 +67,16 @@ def wrap(words: list[str], max_chars: int) -> list[int]:
         if acc >= target * (len(breaks) + 1) and len(breaks) < parts - 1:
             breaks.append(i + 1)
     return breaks
+
+
+def fit_chars(p: dict, w: int, h: int, safe: dict, max_chars: int) -> int:
+    """Güvenli alanın genişliğine sığan en fazla harf sayısı (ayardaki sınırdan büyük olamaz)."""
+    size = max(10, int(round(h * float(p["boyut_yuzde"]) / 100)))
+    pad = size * 0.22 * 2 if p.get("kutu") else float(p.get("kontur", 0)) * size / 5
+    avail = w * (1 - (float(safe.get("sol_yuzde", 6)) + float(safe.get("sag_yuzde", 14))) / 100) - pad
+    ratio = FONT_WIDTH.get(font_name(p.get("yazi_tipi")), 0.55) * (1.12 if p.get("buyuk_harf") else 1.0)
+    per = size * ratio + float(p.get("harf_araligi", 0))
+    return max(6, min(int(max_chars), int(avail / max(1.0, per) * 0.95)))
 
 
 def ts(t: float) -> str:
@@ -143,7 +157,7 @@ def build(lines: list[dict], start: float, end: float, style: dict, w: int, h: i
     ]
     length = end - start
     up = bool(p.get("buyuk_harf"))
-    max_chars = int(p.get("satir_basina_azami_karakter", 26))
+    max_chars = fit_chars(p, w, h, safe, int(p.get("satir_basina_azami_karakter", 26)))
 
     last_end = [0.0]  # söz katmanında bir önceki olayın bitişi (satırlar üst üste binmesin)
 
@@ -159,7 +173,7 @@ def build(lines: list[dict], start: float, end: float, style: dict, w: int, h: i
     if hook_text.strip():
         t = escape(tr_upper(hook_text) if hp.get("buyuk_harf") else hook_text)
         words = t.split()
-        br = set(wrap(words, max(10, int(hp.get("satir_basina_azami_karakter", max_chars)))))
+        br = set(wrap(words, fit_chars(hp_pos, w, h, safe, max(10, int(hp.get("satir_basina_azami_karakter", 26))))))
         t = " ".join(("\\N" + wd) if i in br else wd for i, wd in enumerate(words)).replace(" \\N", "\\N")
         ev(1, 0, hook_seconds, "Kanca", "{\\fscx85\\fscy85\\t(0,160,\\fscx100\\fscy100)\\fad(80,200)}" + t)
 

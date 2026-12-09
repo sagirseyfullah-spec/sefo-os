@@ -139,9 +139,12 @@ def test_qc_measurements(wav, tmp_path):  # noqa: F811
     # Yazı: güvenli alan taşması ve yazı tipinde olmayan harf
     safe = {"ust_yuzde": 12, "alt_yuzde": 22, "sag_yuzde": 14, "sol_yuzde": 6}
     line = {"metin": "Gece yarısı sokaklar ıssız", "baslangic": 1.0, "bitis": 3.0}
-    for style, out_px in (({"boyut_yuzde": 4.2}, False), ({"boyut_yuzde": 12, "satir_basina_azami_karakter": 60}, True)):
+    # Uzun satırlar artık yazı tipinin genişliğine göre bölünüyor (büyük yazı da sığar); bölünemeyen tek uzun kelime taşar.
+    long_word = {**line, "metin": "Çekoslovakyalılaştıramadıklarımızdanmışsınız"}
+    for style, ln, out_px in (({"boyut_yuzde": 4.2}, line, False), ({"boyut_yuzde": 12, "satir_basina_azami_karakter": 60}, line, False),
+                              ({"boyut_yuzde": 12}, long_word, True)):
         af = tmp_path / "t.ass"
-        af.write_text(lyrics_ass.build([line], 0, 4, style, 1080, 1920, safe, hook_text="Gece 3'te bunu dinleyen?", hook_seconds=4),
+        af.write_text(lyrics_ass.build([ln], 0, 4, style, 1080, 1920, safe, hook_text="Gece 3'te bunu dinleyen?", hook_seconds=4),
                       encoding="utf-8")
         t = qc.text_check(af, render.FONTS_DIR, 4, 1080, 1920, safe, 1, render._filter_path)
         assert (t["disari_piksel"] > 40) == out_px and t["eksik_harfler"] == [] and t["ornek"] >= 2, (style, t)

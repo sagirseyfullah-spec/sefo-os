@@ -24,11 +24,11 @@ def now() -> datetime:
 
 
 def enqueue(s: Session, type_: str, payload: dict | None = None, *, priority: int = 100,
-            created_by: str | None = None, max_attempts: int | None = None) -> Job:
+            created_by: str | None = None, max_attempts: int | None = None, delay_seconds: float = 0) -> Job:
     if max_attempts is None:
         max_attempts = int(settings_store.get(s, "kuyruk.azami_deneme", 3))
     job = Job(type=type_, payload=payload or {}, priority=priority, max_attempts=max_attempts,
-              created_by=created_by, status="queued", run_after=now())
+              created_by=created_by, status="queued", run_after=now() + timedelta(seconds=max(0.0, delay_seconds)))
     s.add(job)
     s.flush()
     return job

@@ -12,14 +12,14 @@ from pathlib import Path
 import numpy as np
 from sqlalchemy import select
 
-from .. import settings_store, storage
+from .. import costs, settings_store, storage
 from ..db import session_scope
 from ..jobs.handlers import Context, PermanentError, handler
 from ..media import _run_ffmpeg
 from ..jobs import queue
 from ..lyrics.sync_job import text_sha
 from ..models import Lyrics, LyricsSync, ProductionItem, Song, StylePreset
-from . import concepts, fx, lyrics_ass, pixabay, project, qc, segment, variety, waveform
+from . import ai_footage, concepts, engines, fx, lyrics_ass, pixabay, project, qc, segment, variety, waveform
 
 FONTS_DIR = Path(__file__).resolve().parents[2] / "fonts"
 
@@ -215,6 +215,34 @@ def _item_failed(payload: dict) -> None:
         if it and it.status in ("sirada", "uretiliyor"):
             it.status = "hata"
             it.finished_at = datetime.now(timezone.utc)
+        runway_item = bool(it and it.engine == "runway")
+    if runway_item:   # Runway'de süren görev kalmasın (boşuna ücret işlemesin)
+        ai_footage.cancel_open(int(payload["item_id"]))
+
+
+def _ids(footage: list | None) -> set[str]:
+    return {str(x["id"]) for x in (footage or []) if x.get("id")}
+
+
+def _pixabay_ids(ids) -> set[int]:
+    return {int(x) for x in ids if str(x).isdigit()}
+
+
+def ai_cuts(bars: list[float], length: float, clips: list[dict]) -> list[float]:
+    """Yapay zekâ sahneleri sırayla bir kez kullanılır: geçişler sahne sınırlarına en yakın ölçü başına konur;
+    ölçüye oturtmak bir sahneyi kendi süresinden uzun gösterecekse tam bölmeye dönülür (görüntü sıçramasın)."""
+    n = len(clips)
+    even = [length * k / n for k in range(n + 1)]
+    if n == 1:
+        return [0.0, length]
+    snapped = [0.0]
+    for k in range(1, n):
+        near = min(bars, key=lambda b: abs(b - even[k])) if bars else even[k]
+        snapped.append(near if abs(near - even[k]) < 0.5 * length / n else even[k])
+    snapped.append(length)
+    ok = all(snapped[i + 1] - snapped[i] >= 0.8 and snapped[i + 1] - snapped[i] <= float(clips[i]["sure"]) - 0.2
+             for i in range(n))
+    return snapped if ok else even
 
 
 def resolve_style(s, settings: dict, idea: dict, plan: dict | None = None) -> tuple[dict, str]:
@@ -282,15 +310,15 @@ def run_qc(s_factory, iid: int, out: Path, ass_file: Path, audio: Path, start: f
         hashes = qc.frame_hashes(out, length)
         sources = [{"id": c["id"], "etkin_yukseklik": qc.effective_height(int(c.get("genislik", 0)), int(c.get("yukseklik", 0)), w, h)}
                    for c in clips]
-        my_ids = sorted(int(c["id"]) for c in clips)
+        my_ids = sorted(str(c["id"]) for c in clips)
         similar = []
         for oid, oqc, oplan, ofoot, oidea, oidx, oproj in others:
-            o_ids = {int(x["id"]) for x in (ofoot or []) if x.get("id")}
+            o_ids = _ids(ofoot)
             # Kare benzerliği yalnızca ortak hazır görüntü varsa (ya da kaynak bilinmiyorsa) anlamlı:
             # düz renkli/karanlık farklı görüntüler kare özetinde yanlışlıkla "aynı" görünebilir.
             d = qc.distance(hashes, (oqc or {}).get("parmak_izi") or []) if (not o_ids or not my_ids or o_ids & set(my_ids)) else None
             same_plan = bool(oplan) and variety.combo(oplan) == variety.combo(plan) and \
-                sorted(int(x["id"]) for x in (ofoot or []) if x.get("id")) == my_ids
+                sorted(_ids(ofoot)) == my_ids
             ohook = (oidea or {}).get("kanca_yazisi", "").strip().lower()
             same_hook = bool(hook.strip()) and ohook == hook.strip().lower() and (oproj, oidx) != (project_id, idea_index)
             if same_plan or same_hook or (d is not None and d <= float(cfg.get("benzerlik_esigi", 8))):
@@ -313,9 +341,16 @@ def produce_item(ctx: Context) -> dict:
         it = s.get(ProductionItem, iid)
         if it is None:
             raise PermanentError("Üretim kaydı bulunamadı")
-        if it.status == "iptal":
-            return {"iptal": True}
-        it.status, it.error, it.started_at = "uretiliyor", None, datetime.now(timezone.utc)
+        cancelled, is_ai = it.status == "iptal", it.engine == "runway"
+    if cancelled:
+        if is_ai:
+            ai_footage.cancel_open(iid)
+        return {"iptal": True}
+    with session_scope() as s:
+        it = s.get(ProductionItem, iid)
+        if it.status != "uretiliyor" or it.started_at is None:   # Runway beklerken iş kendini yeniden kuyruğa alır
+            it.started_at = datetime.now(timezone.utc)
+        it.status, it.error = "uretiliyor", None
         song = s.get(Song, it.song_id)
         audio = Path(song.master_path)
         bpm = float(song.bpm) if song.bpm else None
@@ -337,10 +372,25 @@ def produce_item(ctx: Context) -> dict:
         safe = settings_store.get_section(s, "guvenli_alan")
         # Aynı projedeki diğer videoların görüntüleri mümkünse tekrar kullanılmaz (çeşitlilik);
         # kalite kontrolden kalıp yeniden üretilen video kendi eski görüntülerini de kullanmaz.
-        used = {int(x) for x in ((it.qc or {}).get("onceki_goruntuler") or [])}
+        used = _pixabay_ids((it.qc or {}).get("onceki_goruntuler") or [])
         if it.project_id:
             for f in s.scalars(select(ProductionItem.footage).where(ProductionItem.project_id == it.project_id, ProductionItem.id != iid)):
-                used |= {int(x["id"]) for x in (f or []) if x.get("id")}
+                used |= _pixabay_ids(_ids(f))
+        engine, batch_id, ai = it.engine or "telifsiz", it.batch_id, (dict(it.ai) if it.ai else None)
+        rwcfg = engines.runway_cfg(s)
+        if engine == "runway":
+            if not ai:
+                raise PermanentError("Runway kaydı eksik; videoyu yeniden üretin")
+            if not ai.get("gorevler"):
+                # Henüz hiç görev başlamadı: Runway hâlâ açık mı ve ayrılan tutar limitlere hâlâ sığıyor mu?
+                if not rwcfg.get("acik", False):
+                    raise costs.BudgetExceeded("Runway Ayarlar'da kapatılmış; harcama yapılmadı")
+                reason = engines.check(s, max(0.0, float(ai["tahmin_usd"]) - float(ai.get("harcanan_usd", 0))),
+                                       batch_id=batch_id, exclude_id=iid)
+                if reason:
+                    raise costs.BudgetExceeded(reason + " — harcama yapılmadı")
+        elif engine != "telifsiz":
+            raise PermanentError(f"{engines.ENGINES.get(engine, engine)} şu an kullanılamıyor")
     if not audio.exists():
         raise PermanentError("Şarkının orijinal dosyası bulunamadı")
     length = end - start
@@ -353,17 +403,27 @@ def produce_item(ctx: Context) -> dict:
     n_bars = project.bars_per_shot(settings, idea)
     cuts = cut_points_bars(bars, length, n_bars, float(cfg.get("en_kisa_plan_saniye", 0.8)), bar_len)
 
-    keywords = [k for k in idea.get("arama_kelimeleri", []) if k.strip()] or ["city lights night"]
-    args = (keywords, bool(cfg.get("insan_olabilir", True)), int(cfg.get("arama_basina_sonuc", 20)),
-            max(1, min(int(cfg.get("azami_farkli_video", 8)), len(cuts) - 1)), ctx)
-    single = length if n_bars == 0 else 0.0
-    try:
-        clips = gather_footage(*args, exclude=used, min_seconds=single)
-    except PermanentError:
-        if not used:
-            raise
-        clips = gather_footage(*args, exclude=set(), min_seconds=single)   # yeni görüntü kalmadıysa tekrar kullanılabilir
-    shots = plan_shots(cuts, clips)
+    if engine == "runway":
+        clips = ai_footage.step(ctx, iid, batch_id, ai, rwcfg)
+        if clips is None:   # Runway'de sürüyor: işçiyi bekletmeden birazdan tekrar bakılır
+            with session_scope() as s:
+                queue.enqueue(s, "uretim_ogesi", {"item_id": iid, "parti_id": batch_id, "adil_sira": 0},
+                              delay_seconds=max(3.0, float(rwcfg.get("sorgu_saniye", 10))))
+            return {"bekliyor": "runway"}
+        cc = ai_cuts(bars, length, clips)
+        shots = [{"klip": c, "baslangic": 0.0, "sure": round(b - a, 3)} for c, a, b in zip(clips, cc, cc[1:])]
+    else:
+        keywords = [k for k in idea.get("arama_kelimeleri", []) if k.strip()] or ["city lights night"]
+        args = (keywords, bool(cfg.get("insan_olabilir", True)), int(cfg.get("arama_basina_sonuc", 20)),
+                max(1, min(int(cfg.get("azami_farkli_video", 8)), len(cuts) - 1)), ctx)
+        single = length if n_bars == 0 else 0.0
+        try:
+            clips = gather_footage(*args, exclude=used, min_seconds=single)
+        except PermanentError:
+            if not used:
+                raise
+            clips = gather_footage(*args, exclude=set(), min_seconds=single)   # yeni görüntü kalmadıysa tekrar kullanılabilir
+        shots = plan_shots(cuts, clips)
     if n_bars == 0:
         shots = [{"klip": clips[0], "baslangic": 0.3 if clips[0]["sure"] >= length + 0.6 else 0.0, "sure": round(length, 3)}]
         lp = loop_plan(float(clips[0]["sure"]) - shots[0]["baslangic"], length)
@@ -390,7 +450,7 @@ def produce_item(ctx: Context) -> dict:
                         _lyric_facts(all_lines, start, end, lines, project.shows_lyrics(settings), stale), plan, hook)
     finally:
         ass_file.unlink(missing_ok=True)
-    credits = [{"id": c["id"], "kaynak": "Pixabay", "kullanici": c["kullanici"], "sayfa": c["sayfa"], "arama": c["arama"],
+    credits = [{"id": c["id"], "kaynak": c.get("kaynak", "Pixabay"), "kullanici": c["kullanici"], "sayfa": c["sayfa"], "arama": c["arama"],
                 "genislik": c.get("genislik"), "yukseklik": c.get("yukseklik")} for c in clips]
     with session_scope() as s:
         it = s.get(ProductionItem, iid)
@@ -401,12 +461,23 @@ def produce_item(ctx: Context) -> dict:
         info = {"boyut": out.stat().st_size, "sure": round(length, 2), "plan_sayisi": len(shots),
                 "olcu_basi": n_bars, "dongu": bool(shots[0].get("dongu")) if shots else False,
                 "stil": style_name, "renk": mood_name, "efekt": effect_name, "hareket": move_name,
-                "soz_satiri": len(lines), "kanca": bool(hook)}
+                "soz_satiri": len(lines), "kanca": bool(hook), "arac": engine,
+                **({"model": ai.get("model"), "sahne": len(clips)} if engine == "runway" else {})}
         history = list((it.qc or {}).get("gecmis") or [])
         if not result["gecti"]:
             qcfg = settings_store.get_section(s, "kalite_kontrol")
             history.append({"sorunlar": result["sorunlar"], "plan": plan, "goruntuler": [c["id"] for c in clips]})
-            if int(it.regen_count or 0) < int(qcfg.get("azami_otomatik_yenileme", 1)):
+            regen = int(it.regen_count or 0) < int(qcfg.get("azami_otomatik_yenileme", 1))
+            if regen and engine == "runway":
+                # Yapay zekâ videosunu yeniden üretmek yeniden ücret demek: yalnızca ayarda açıksa ve limite sığıyorsa.
+                cur = dict(it.ai or {})
+                extra = engines.estimate(cur["model"], length, n_bars == 0, rwcfg)["usd"]
+                regen = bool(rwcfg.get("kalite_kontrol_yenilesin", False)) and \
+                    engines.check(s, extra, batch_id=batch_id, exclude_id=iid) is None
+                if regen:
+                    it.ai = {**cur, "onceki_gorevler": [*(cur.get("onceki_gorevler") or []), *cur.get("gorevler", [])],
+                             "gorevler": [], "tahmin_usd": round(float(cur.get("harcanan_usd", 0)) + extra, 4)}
+            if regen:
                 # Bir kez daha, farklı plan ve farklı görüntülerle denenir.
                 out.unlink(missing_ok=True)
                 th.unlink(missing_ok=True)

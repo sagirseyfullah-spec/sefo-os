@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, fmtDur } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
 import QualityBadge from "@/components/QualityBadge";
-import { planText, type Item } from "@/lib/songVideo";
+import { planText, retryItem, type Item } from "@/lib/songVideo";
 
 type Clip = { id: number; medya_id: number; baslangic: number; bitis: number; sure: number; nedenler: string[]; durum: string;
               not: string | null; karar_veren: string | null; kaynak_dosya: string | null; sehir: string | null;
@@ -114,7 +114,10 @@ function SongCard({ v, onDone, picked, onPick, reasons }: { v: Item; onDone: () 
         {["onaylandi", "reddedildi"].includes(v.durum) && <button className="btn" onClick={() => decide("geri_al")}>Kararı geri al</button>}
         {v.durum === "elendi" && <button className="btn primary" onClick={() => post("onaya-gonder", "✓ Onaya gönderildi")}>Yine de onaya gönder</button>}
         <a className="btn" href={`/api/uretimler/${v.id}/video?indir=true`}>İndir</a>
-        <button className="btn" onClick={() => post("tekrar", "✓ Aynı fikirden yeni bir video sıraya alındı (Üretim Merkezi)")}>Yeni varyasyon</button>
+        <button className="btn" onClick={async () => {
+          try { if (await retryItem(v)) { setInfo("✓ Aynı fikirden yeni bir video sıraya alındı (Üretim Merkezi)"); onDone(); } }
+          catch (e) { setErr((e as Error).message); }
+        }}>Yeni varyasyon</button>
         {v.proje_id && <Link className="btn" href={`/sarki-videolari/${v.proje_id}`}>Fikri düzenle</Link>}
         {v.durum === "elendi" && <button className="btn danger" onClick={del}>Sil</button>}
       </div>
