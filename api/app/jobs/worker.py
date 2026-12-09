@@ -1,9 +1,9 @@
 """İşçi: kuyruktan iş alır, çalıştırır, sonucu kaydeder. `python -m app.jobs.worker` ile başlar."""
 
 import logging
+import os
 import signal
 import threading
-import time
 import traceback
 
 from ..costs import BudgetExceeded
@@ -28,12 +28,19 @@ def _heartbeat_loop(job_id: int, done: threading.Event) -> None:
             log.exception("Kalp atışı gönderilemedi")
 
 
-def run_one() -> bool:
+def _only_types() -> list[str] | None:
+    """WORKER_ISLER (virgülle) verilirse bu işçi yalnız o türleri alır (ör. hızlı yapay zekâ işleri).
+    Ana işçi her türü alır; hafif işçi kapalıysa da işler yine yapılır."""
+    raw = os.environ.get("WORKER_ISLER", "").strip()
+    return [x.strip() for x in raw.split(",") if x.strip()] or None
+
+
+def run_one(types: list[str] | None = None) -> bool:
     """Bir iş çalıştırır. İş yoksa False döner."""
     with session_scope() as s:
         queue.recover_stale(s)
     with session_scope() as s:
-        job = queue.claim_next(s)
+        job = queue.claim_next(s, types)
         if job is None:
             return False
         job_id, type_, payload = job.id, job.type, dict(job.payload or {})
@@ -88,15 +95,17 @@ def main() -> None:
     init_db()
     signal.signal(signal.SIGTERM, lambda *_: _stop.set())
     signal.signal(signal.SIGINT, lambda *_: _stop.set())
-    log.info("İşçi başladı")
+    types = _only_types()
+    log.info("İşçi başladı%s", f" (yalnız: {', '.join(types)})" if types else "")
     while not _stop.is_set():
+        if types is None:   # zamanlayıcı yalnız ana işçide
+            try:
+                from .. import drive
+                drive.scheduler_tick()
+            except Exception:  # noqa: BLE001
+                log.exception("Zamanlayıcı hatası")
         try:
-            from .. import drive
-            drive.scheduler_tick()
-        except Exception:  # noqa: BLE001
-            log.exception("Zamanlayıcı hatası")
-        try:
-            worked = run_one()
+            worked = run_one(types)
         except Exception:  # noqa: BLE001 — veritabanı geçici olarak kapalıysa işçi çökmesin
             log.exception("İşçi döngüsünde hata")
             worked = False

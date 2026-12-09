@@ -99,6 +99,7 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Music Library'de her şarkının söz durumu görünür: yeşil "Sözler hazır", sarı "senkron yok / eski / X satıra göz atın", gri "Söz yok".
 - Otomatik senkron ikinci dinleme yapar: şüpheli satırların bölgesini ve hiç söz duyulmayan uzun boşlukları, beklenen sözleri ipucu vererek yeniden dinler. Sonuç yalnız eşleşme artarsa alınır. Hâlâ şüpheli kalan satırlar senkron tablosunda sarı işaretlenir. Ayarlar: soz_senkron → ikinci geçiş.
 - Fikir üretimi (kullanıcı onayıyla): varsayılan Claude Haiku 5.5 oldu (hızlı, fikir başına ~1 sent). Kurulu sunucuda bir kez otomatik geçilir; sonra Ayarlar'daki seçim korunur. Yayınlanmamış ya da dış yapay zekâya kapalı şarkılarda Claude kullanılmaz (önceki kural).
+- Kullanıcı fikirleri hâlâ geç geldiğini söyledi. Olası neden: tek işçi vardı, fikir isteği uzun video üretiminin bitmesini bekliyordu. Hafif işçi (`worker-hafif`) eklendi; yalnız fikir, akılda kalan sözler ve viral format işlerini alır. Fikir kalitesi kullanıcıyla ekran görüntüsü üzerinden değerlendirilecek.
 
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).

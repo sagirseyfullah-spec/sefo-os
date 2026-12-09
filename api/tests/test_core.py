@@ -170,3 +170,16 @@ def test_idea_provider_switches_to_haiku_once(code):
     ai = {a["anahtar"]: a["deger"] for a in next(b for b in c.get("/api/ayarlar").json()["bolumler"]
                                                  if b["bolum"] == "yapay_zeka")["ayarlar"]}
     assert ai["yapay_zeka.fikir_saglayici"] == "yerel"
+
+
+def test_light_worker_only_takes_its_types(code):
+    """Hafif işçi yalnız kendi türlerini alır: uzun bir iş sıradayken fikir işi hemen başlar."""
+    with session_scope() as s:
+        long_job = queue.enqueue(s, "sistem_testi", {"sure_saniye": 1}).id
+        idea = queue.enqueue(s, "sarki_fikir", {"video_id": 0}).id
+    with session_scope() as s:
+        assert queue.claim_next(s, ["sarki_fikir", "akilda_kalan_sozler"]).id == idea
+    with session_scope() as s:
+        assert queue.claim_next(s, ["sarki_fikir"]) is None
+    with session_scope() as s:
+        assert queue.claim_next(s).id == long_job
