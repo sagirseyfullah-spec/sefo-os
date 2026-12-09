@@ -5,12 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtDur } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
-import { STATUS_TR, type Idea, type SongVideo } from "@/lib/songVideo";
-import { StylePreview, type Preset } from "@/components/LyricStyleEditor";
+import { GECIS_TR, ITEM_STATUS_TR, STATUS_TR, TYPE_TR, YAZI_TR, type Idea, type Item, type JobInfo, type Project, type Settings } from "@/lib/songVideo";
+import { ANIM_TR, POS_TR, StylePreview, styleOptions, type Preset } from "@/components/LyricStyleEditor";
 
-const EMPTY: Idea = { baslik: "", format_adi: "", kanca_yazisi: "", neden_tutar: "", gorsel_tarif: "", arama_kelimeleri: [], kesme_vurus: 4, stil_adi: "" };
-
-function JobBar({ j, label }: { j: SongVideo["fikir_isi"]; label: string }) {
+function JobBar({ j, label }: { j: JobInfo | undefined; label: string }) {
   if (!j || !["queued", "running"].includes(j.durum)) return null;
   return (
     <div className="job" style={{ margin: "8px 0" }}>
@@ -20,50 +18,241 @@ function JobBar({ j, label }: { j: SongVideo["fikir_isi"]; label: string }) {
   );
 }
 
-function ConceptEditor({ v, styles, onSaved }: { v: SongVideo; styles: Preset[]; onSaved: () => void }) {
-  const [c, setC] = useState<Idea>(v.konsept ?? EMPTY);
-  const [kw, setKw] = useState((v.konsept?.arama_kelimeleri ?? []).join(", "));
-  const [styleId, setStyleId] = useState<number | null>(v.stil_id);
-  const [msg, setMsg] = useState("");
-  useEffect(() => { setC(v.konsept ?? EMPTY); setKw((v.konsept?.arama_kelimeleri ?? []).join(", ")); setStyleId(v.stil_id); }, [v.konsept, v.stil_id]);
-  const style = styles.find((s) => s.id === styleId) ?? styles.find((s) => s.name === c.stil_adi) ?? styles[0];
+const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+
+function IdeaEditor({ v, i, styles, moods, onDone }: { v: Project; i: number; styles: Preset[]; moods: Preset[]; onDone: () => void }) {
+  const [c, setC] = useState<Idea>(v.fikirler[i]);
+  const [kw, setKw] = useState(v.fikirler[i].arama_kelimeleri.join(", "));
+  const [sc, setSc] = useState(v.fikirler[i].sahneler.join("\n"));
+  const [err, setErr] = useState("");
+  const t = (k: keyof Idea, label: string, area = false, max?: number) => (
+    <div style={{ marginBottom: 8 }}>
+      <div className="small muted">{label}</div>
+      {area
+        ? <textarea className="input" rows={2} value={String(c[k] ?? "")} onChange={(e) => setC({ ...c, [k]: e.target.value })} />
+        : <input className="input" maxLength={max} value={String(c[k] ?? "")} onChange={(e) => setC({ ...c, [k]: e.target.value })} />}
+    </div>
+  );
   const save = async () => {
-    const konsept = { ...c, arama_kelimeleri: kw.split(",").map((x) => x.trim()).filter(Boolean), stil_adi: style?.name ?? c.stil_adi };
-    try { await api(`/sarki-videolari/${v.id}`, { method: "PATCH", json: { konsept, stil_id: style?.id ?? null } }); setMsg("✓ kaydedildi"); onSaved(); return true; }
-    catch (e) { setMsg((e as Error).message); return false; }
+    try {
+      await api(`/sarki-videolari/${v.id}/fikirler/${i}`, { method: "PUT", json: {
+        ...c, arama_kelimeleri: kw.split(",").map((x) => x.trim()).filter(Boolean), sahneler: lines(sc) } });
+      onDone();
+    } catch (e) { setErr((e as Error).message); }
   };
-  const produce = async (yeni: boolean) => {
-    if (!(await save())) return;
-    try { await api(`/sarki-videolari/${v.id}/uret`, { method: "POST", json: { yeni_goruntu: yeni } }); onSaved(); }
-    catch (e) { setMsg((e as Error).message); }
+  return (
+    <div style={{ marginTop: 8 }}>
+      {t("baslik", "Konsept adı")}
+      {t("fikir", "Kreatif fikir", true)}
+      {t("kanca_yazisi", "Kanca yazısı (boş bırakılabilir)", false, 90)}
+      {t("ilk_saniye", "İlk saniyelerde dikkat çekme")}
+      {t("atmosfer", "Görsel atmosfer", true)}
+      <div style={{ marginBottom: 8 }}><div className="small muted">Sahneler (her satıra bir tane)</div>
+        <textarea className="input" rows={3} value={sc} onChange={(e) => setSc(e.target.value)} /></div>
+      <div style={{ marginBottom: 8 }}><div className="small muted">Görüntü arama kelimeleri (İngilizce, virgülle)</div>
+        <input className="input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="rain window night, city lights" /></div>
+      {t("akis", "Hikâye / görsel akış", true)}
+      {t("renk_paleti", "Renk paleti")}
+      {t("hedef_kitle", "Hedef kitle")}
+      {t("neden_tutar", "Neden paylaşılır", true)}
+      <div className="row" style={{ marginBottom: 8 }}>
+        <label className="small">Söz stili <select className="input" value={c.stil_adi} onChange={(e) => setC({ ...c, stil_adi: e.target.value })}>
+          {styles.map((s) => <option key={s.id}>{s.name}</option>)}</select></label>
+        <label className="small">Renk havası <select className="input" value={c.renk_havasi} onChange={(e) => setC({ ...c, renk_havasi: e.target.value })}>
+          {moods.map((s) => <option key={s.id}>{s.name}</option>)}</select></label>
+        <label className="small">Görüntü değişimi <select className="input" value={c.gecis_olcu} onChange={(e) => setC({ ...c, gecis_olcu: Number(e.target.value) })}>
+          {[0, 2, 4, 8, 16].map((n) => <option key={n} value={n}>{n === 0 ? "hiç değişmesin" : `${n} ölçüde bir`}</option>)}</select></label>
+      </div>
+      {err && <div className="err small">{err}</div>}
+      <div className="row"><button className="btn primary" onClick={save}>Kaydet</button><button className="btn" onClick={onDone}>Vazgeç</button></div>
+    </div>
+  );
+}
+
+function IdeaCard({ v, i, busy, styles, moods, refresh, on, onToggle }: { v: Project; i: number; busy: boolean; styles: Preset[]; moods: Preset[];
+  refresh: () => void; on: boolean; onToggle: () => void }) {
+  const f = v.fikirler[i];
+  const [edit, setEdit] = useState(false);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const working = busy && v.fikir_isi?.sira === i;
+  const redo = async () => {
+    try { await api(`/sarki-videolari/${v.id}/fikir`, { method: "POST", json: { mesaj: note, sira: i } }); setNote(""); refresh(); }
+    catch (e) { setErr((e as Error).message); }
   };
-  const busy = ["fikir_hazirlaniyor", "uretiliyor"].includes(v.durum);
+  return (
+    <div className="card" style={{ padding: 12, outline: on ? "2px solid #c0c0c0" : undefined, opacity: working ? 0.6 : 1 }}>
+      <label className="row" style={{ cursor: "pointer", alignItems: "flex-start" }}>
+        <input type="checkbox" checked={on} onChange={onToggle} disabled={busy} style={{ width: 20, height: 20, marginTop: 2 }} />
+        <span style={{ flex: 1 }}><strong>{i + 1}. {f.baslik || "(adsız)"}</strong>
+          <div className="muted small">{[f.format_adi, f.stil_adi, f.renk_havasi, f.gecis_olcu === 0 ? "görüntü değişmez" : `${f.gecis_olcu} ölçüde bir değişir`].filter(Boolean).join(" · ")}</div></span>
+      </label>
+      {working && <p className="small">Bu fikir yeniden yazılıyor…</p>}
+      {!edit && (
+        <div className="small" style={{ marginTop: 6 }}>
+          {f.fikir && <p style={{ margin: "4px 0" }}>{f.fikir}</p>}
+          {f.kanca_yazisi && <p style={{ margin: "4px 0" }}><strong>Kanca:</strong> “{f.kanca_yazisi}”</p>}
+          {f.ilk_saniye && <p style={{ margin: "4px 0" }}><strong>İlk saniye:</strong> {f.ilk_saniye}</p>}
+          {f.atmosfer && <p style={{ margin: "4px 0" }}><strong>Atmosfer:</strong> {f.atmosfer}{f.renk_paleti ? ` · ${f.renk_paleti}` : ""}</p>}
+          {f.sahneler.length > 0 && <p style={{ margin: "4px 0" }}><strong>Sahneler:</strong> {f.sahneler.join(" → ")}</p>}
+          {f.akis && <p style={{ margin: "4px 0" }}><strong>Akış:</strong> {f.akis}</p>}
+          {f.hedef_kitle && <p style={{ margin: "4px 0" }}><strong>Kime:</strong> {f.hedef_kitle}</p>}
+          {f.neden_tutar && <p className="muted" style={{ margin: "4px 0" }}>{f.neden_tutar}</p>}
+          <p className="muted" style={{ margin: "4px 0" }}>Görüntü araması: {f.arama_kelimeleri.join(", ") || "—"}</p>
+        </div>
+      )}
+      {edit ? <IdeaEditor v={v} i={i} styles={styles} moods={moods} onDone={() => { setEdit(false); refresh(); }} /> : (
+        <>
+          <div className="row" style={{ marginTop: 6 }}>
+            <input className="input" style={{ flex: 1, minWidth: 160 }} placeholder="Bu fikir için yorum (ör. daha karanlık olsun)" value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} />
+            <button className="btn" disabled={busy} onClick={redo}>{note.trim() ? "Bu fikri düzelt" : "Bu fikri yeniden üret"}</button>
+            <button className="btn" disabled={busy} onClick={() => setEdit(true)}>Elle düzenle</button>
+          </div>
+          {err && <div className="err small">{err}</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SettingsCard({ v, styles, moods, refresh }: { v: Project; styles: Preset[]; moods: Preset[]; refresh: () => void }) {
+  const st = v.ayarlar!;
+  const [opts, setOpts] = useState<{ yazi_tipleri: string[]; animasyonlar: string[]; konumlar: string[] } | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { styleOptions().then(setOpts).catch(() => {}); }, []);
+  const set = async (patch: Partial<Settings>) => {
+    try { await api(`/sarki-videolari/${v.id}`, { method: "PATCH", json: { ayarlar: patch } }); refresh(); setErr(""); }
+    catch (e) { setErr((e as Error).message); }
+  };
+  const lyrics = v.icerik_turu === "lyrics";
+  const firstSel = v.secili.length ? v.fikirler[v.secili[0]] : v.fikirler[0];
+  const base = styles.find((s) => s.id === st.stil_id) ?? styles.find((s) => s.name === firstSel?.stil_adi) ?? styles[0];
+  const ov = st.soz_ayarlari ?? {};
+  const params = { ...(base?.params ?? {}), ...ov };
+  const setOv = (k: string, val: unknown) => set({ soz_ayarlari: { ...ov, [k]: val } });
+  const yaziOpts = lyrics ? ["kanca_soz", "soz"] : ["kanca", "kanca_soz", "soz", "yok"];
+  const showsLyrics = ["soz", "kanca_soz"].includes(st.yazi_kullanimi);
+  const sel = (label: string, value: string, options: [string, string][], onChange: (x: string) => void) => (
+    <div className="field"><label>{label}</label>
+      <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+  );
   return (
     <div className="card">
-      <h2>Seçilen fikir</h2>
-      <p className="muted small">İstediğiniz yeri değiştirebilirsiniz. Görüntü arama kelimeleri İngilizce olmalı (Pixabay en iyi böyle buluyor).</p>
-      <div className="row" style={{ alignItems: "flex-start", gap: 16 }}>
-        {style && <StylePreview params={style.params} kanca={c.kanca_yazisi} width={160} />}
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div className="field"><label>Başlık</label><input className="input" value={c.baslik} onChange={(e) => setC({ ...c, baslik: e.target.value })} /></div>
-          <div className="field"><label>Kanca yazısı (ilk saniyelerde ekranda)</label><input className="input" maxLength={90} value={c.kanca_yazisi} onChange={(e) => setC({ ...c, kanca_yazisi: e.target.value })} /></div>
-          <div className="field"><label>Görüntü arama kelimeleri (virgülle)</label><input className="input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="rain window night, city lights" /></div>
-          <div className="field"><label>Görüntü kaç vuruşta bir değişsin</label>
-            <select className="input" value={c.kesme_vurus} onChange={(e) => setC({ ...c, kesme_vurus: Number(e.target.value) })}>
-              {[1, 2, 4, 8].map((n) => <option key={n} value={n}>{n} vuruş{n === 1 ? " (çok hızlı)" : n === 8 ? " (sakin)" : ""}</option>)}
-            </select></div>
-          <div className="field"><label>Söz stili</label>
-            <select className="input" value={style?.id ?? ""} onChange={(e) => setStyleId(Number(e.target.value))}>
-              {styles.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select></div>
-          {c.gorsel_tarif && <p className="muted small">Görüntü fikri: {c.gorsel_tarif}</p>}
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn" disabled={busy} onClick={save}>Kaydet</button>
-            <button className="btn primary" disabled={busy} onClick={() => produce(false)}>{v.durum === "hazir" || v.durum === "reddedildi" ? "Yeniden üret" : "Videoyu üret"}</button>
-            {v.goruntuler.length > 0 && <button className="btn" disabled={busy} onClick={() => produce(true)}>Başka görüntülerle üret</button>}
-            <span className="muted small">{msg}</span>
+      <h2>{TYPE_TR[v.icerik_turu]} ayarları</h2>
+      <p className="muted small">Burada seçtikleriniz sabittir; yapay zekâ ve çeşitlendirme bunlara dokunmaz. “Otomatik / yapay zekâ” seçenekleri kararı fikre bırakır.</p>
+      {sel("Görüntü değişimi", st.gecis, Object.entries(GECIS_TR), (x) => set({ gecis: x as Settings["gecis"] }))}
+      {!lyrics && sel("Kurgu yoğunluğu (görüntü değişimi yapay zekâdaysa)", st.kurgu_yogunlugu,
+        [["otomatik", "Otomatik (fikre göre)"], ["sakin", "Sakin (8 ölçü)"], ["orta", "Orta (4 ölçü)"], ["hizli", "Hızlı (2 ölçü)"]],
+        (x) => set({ kurgu_yogunlugu: x as Settings["kurgu_yogunlugu"] }))}
+      {sel("Renk ve atmosfer", st.renk_havasi, [["otomatik", "Otomatik (fikre göre)"], ...moods.map((m) => [m.name, m.name] as [string, string])], (x) => set({ renk_havasi: x }))}
+      {sel("Ekrandaki yazı", st.yazi_kullanimi, yaziOpts.map((k) => [k, YAZI_TR[k]] as [string, string]), (x) => set({ yazi_kullanimi: x as Settings["yazi_kullanimi"] }))}
+      {!lyrics && ["kanca", "kanca_soz"].includes(st.yazi_kullanimi) && (
+        <div className="field"><label>Kanca / POV yazısı videonun tamamında kalsın</label>
+          <input type="checkbox" checked={st.kanca_tum_video} onChange={(e) => set({ kanca_tum_video: e.target.checked })} /></div>)}
+      {showsLyrics && (
+        <>
+          {sel("Söz stili", st.stil_id ? String(st.stil_id) : "", [["", "Otomatik (fikre göre)"], ...styles.map((s) => [String(s.id), s.name] as [string, string])],
+            (x) => set({ stil_id: x ? Number(x) : null }))}
+          <div className="row" style={{ alignItems: "flex-start", gap: 16, marginTop: 8 }}>
+            {base && <StylePreview params={params} kanca={["kanca", "kanca_soz"].includes(st.yazi_kullanimi) ? firstSel?.kanca_yazisi : ""} width={150} />}
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div className="small muted">Bu videoya özel değişiklikler (stilin üzerine yazar)</div>
+              {opts && (
+                <>
+                  {sel("Yazı tipi", String(params.yazi_tipi ?? ""), opts.yazi_tipleri.map((x) => [x, x] as [string, string]), (x) => setOv("yazi_tipi", x))}
+                  <div className="field"><label>Yazı boyutu (% ekran)</label>
+                    <input className="input" type="number" step="0.1" min="2" max="9" key={`b-${String(params.boyut_yuzde)}`} defaultValue={Number(params.boyut_yuzde ?? 4.4)}
+                      onBlur={(e) => setOv("boyut_yuzde", Number(e.target.value))} /></div>
+                  <div className="field"><label>Yazı rengi</label>
+                    <input type="color" value={String(params.renk ?? "#ffffff")} onChange={(e) => setOv("renk", e.target.value)} /></div>
+                  <div className="field"><label>Vurgu rengi</label>
+                    <input type="color" value={String(params.vurgu_rengi ?? "#ffffff")} onChange={(e) => setOv("vurgu_rengi", e.target.value)} /></div>
+                  {sel("Konum", String(params.konum ?? "otomatik"), opts.konumlar.map((x) => [x, POS_TR[x] ?? x] as [string, string]), (x) => setOv("konum", x))}
+                  {sel("Animasyon", String(params.animasyon ?? "yok"), opts.animasyonlar.map((x) => [x, ANIM_TR[x] ?? x] as [string, string]), (x) => setOv("animasyon", x))}
+                </>
+              )}
+              {Object.keys(ov).length > 0 && <button className="btn" style={{ marginTop: 8 }} onClick={() => set({ soz_ayarlari: {} })}>Stilin kendi ayarlarına dön</button>}
+            </div>
           </div>
-          <p className="muted small">Üretim ücretsizdir (Pixabay ücretsiz, işlem sunucuda). Birkaç dakika sürebilir.</p>
+        </>
+      )}
+      {err && <div className="err small">{err}</div>}
+    </div>
+  );
+}
+
+function ProduceCard({ v, busy, refresh }: { v: Project; busy: boolean; refresh: () => void }) {
+  const [counts, setCounts] = useState<Record<number, number>>({});
+  const [msg, setMsg] = useState("");
+  const [sending, setSending] = useState(false);
+  const n = (i: number) => counts[i] ?? 1;
+  const total = v.secili.reduce((t, i) => t + n(i), 0);
+  const go = async () => {
+    setSending(true); setMsg("");
+    try {
+      const r = await api<{ toplam: number }>(`/sarki-videolari/${v.id}/uret`, { method: "POST",
+        json: { arac: "telifsiz", adetler: Object.fromEntries(v.secili.map((i) => [String(i), n(i)])) } });
+      setMsg(`✓ ${r.toplam} video sıraya alındı. Siteyi kapatabilirsiniz; bitenler Onay Merkezi'ne düşer.`); refresh();
+    } catch (e) { setMsg((e as Error).message); }
+    setSending(false);
+  };
+  return (
+    <div className="card">
+      <h2>Üretim</h2>
+      {!v.secili.length && <p className="muted small">Üretmek için yukarıdan en az bir fikir seçin (birden fazla seçebilirsiniz).</p>}
+      {v.secili.length > 0 && (
+        <>
+          <div className="small muted" style={{ marginBottom: 6 }}>Üretim aracı</div>
+          <div className="row small" style={{ marginBottom: 10 }}>
+            <label className="row"><input type="checkbox" checked readOnly /> Telifsiz Görüntüler (Pixabay, ücretsiz)</label>
+            <label className="row muted"><input type="checkbox" disabled /> Runway (ücretli — sonraki aşamada bağlanacak)</label>
+            <label className="row muted"><input type="checkbox" disabled /> Free AI (GPU sunucusu bağlı değil)</label>
+          </div>
+          {v.secili.map((i) => (
+            <div key={i} className="field"><label>{i + 1}. {v.fikirler[i]?.baslik} — kaç video?</label>
+              <input className="input" type="number" min={0} max={10} value={n(i)} onChange={(e) => setCounts({ ...counts, [i]: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></div>
+          ))}
+          <p className="small" style={{ marginTop: 8 }}>
+            Toplam <strong>{total}</strong> video · tahmini maliyet <strong>$0,00</strong> (telifsiz görüntüler ücretsiz) · tahmini süre ~{Math.max(1, total)} dk
+          </p>
+          <p className="muted small">Aynı fikirden birden fazla video istenirse her biri mümkün olduğunca farklı görüntülerle hazırlanır.</p>
+          <button className="btn primary" disabled={busy || sending || total === 0} onClick={go}>{total} videoyu üret</button>
+        </>
+      )}
+      {msg && <p className="small">{msg}</p>}
+    </div>
+  );
+}
+
+function ItemRow({ it, refresh }: { it: Item; refresh: () => void }) {
+  const [err, setErr] = useState("");
+  const act = async (path: string, method = "POST") => {
+    try { await api(`/uretimler/${it.id}${path}`, { method }); refresh(); } catch (e) { setErr((e as Error).message); }
+  };
+  const done = ["hazir", "onaylandi", "reddedildi"].includes(it.durum);
+  return (
+    <div className="card" style={{ padding: 10 }}>
+      <div className="row" style={{ alignItems: "flex-start" }}>
+        {done
+          ? <video src={`/api/uretimler/${it.id}/video`} poster={`/api/uretimler/${it.id}/kucuk-resim`} controls playsInline preload="none"
+              style={{ width: 140, aspectRatio: "9 / 16", background: "#000", borderRadius: 8 }} />
+          : <div style={{ width: 140, aspectRatio: "9 / 16", background: "#1b1b1e", borderRadius: 8 }} />}
+        <div style={{ flex: 1, minWidth: 160 }}>
+          <div className="small"><span className="badge">{ITEM_STATUS_TR[it.durum] ?? it.durum}</span> <strong>{it.fikir.baslik}</strong></div>
+          <div className="muted small">{it.arac_adi} · {GECIS_TR[String(it.ayarlar.gecis ?? "yz")] ?? ""}{it.bilgi.renk ? ` · ${String(it.bilgi.renk)}` : ""}{it.bilgi.dongu ? " · döngülü tek görüntü" : ""}</div>
+          {it.is && ["queued", "running"].includes(it.is.durum) && (
+            <div className="job"><div className="small">{it.is.mesaj ?? (it.is.durum === "queued" ? "sırada" : "çalışıyor")}</div>
+              <div className="bar"><div style={{ width: `${Math.max(3, it.is.ilerleme)}%` }} /></div></div>)}
+          {it.durum === "hata" && <div className="err small">{it.is?.hata ?? it.hata ?? "Üretilemedi"}</div>}
+          {err && <div className="err small">{err}</div>}
+          <div className="row" style={{ marginTop: 6 }}>
+            {["sirada", "uretiliyor"].includes(it.durum) && <button className="btn" onClick={() => act("/iptal")}>İptal</button>}
+            {["hata", "iptal"].includes(it.durum) && <button className="btn" onClick={() => act("/tekrar")}>Tekrar dene</button>}
+            {done && <button className="btn" onClick={() => act("/tekrar")}>Aynı fikirden yeni varyasyon</button>}
+            {done && <a className="btn" href={`/api/uretimler/${it.id}/video?indir=true`}>İndir</a>}
+            {!["sirada", "uretiliyor"].includes(it.durum) && <button className="btn danger" onClick={() => confirm("Bu video silinsin mi?") && act("", "DELETE")}>Sil</button>}
+          </div>
         </div>
       </div>
     </div>
@@ -73,67 +262,63 @@ function ConceptEditor({ v, styles, onSaved }: { v: SongVideo; styles: Preset[];
 export default function SongVideoPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const res = usePoll(useCallback(() => api<SongVideo>(`/sarki-videolari/${id}`), [id]), 3000);
+  const res = usePoll(useCallback(() => api<Project>(`/sarki-videolari/${id}`), [id]), 3000);
   const [styles, setStyles] = useState<Preset[]>([]);
+  const [moods, setMoods] = useState<Preset[]>([]);
   const [msg, setMsg] = useState("");
   const [askErr, setAskErr] = useState("");
-  useEffect(() => { api<Preset[]>("/stiller").then((x) => setStyles(x.filter((p) => p.kind === "soz"))); }, []);
+  // Seçim anında görünsün; sunucu aynı seçimi döndürünce yerel kopya bırakılır (hızlı art arda tıklamalar kaybolmaz).
+  const [pending, setPending] = useState<number[] | null>(null);
+  const serverSel = JSON.stringify(res.data?.secili ?? []);
+  useEffect(() => { if (pending && JSON.stringify([...pending].sort((a, b) => a - b)) === serverSel) setPending(null); }, [serverSel, pending]);
+  useEffect(() => { api<Preset[]>("/stiller").then((x) => { setStyles(x.filter((p) => p.kind === "soz")); setMoods(x.filter((p) => p.kind === "renk")); }); }, []);
   const v = res.data;
   if (!v) return res.error ? <div className="err">{res.error}</div> : <p className="muted">Yükleniyor…</p>;
-  const busy = ["fikir_hazirlaniyor", "uretiliyor"].includes(v.durum);
+  const busy = v.durum === "fikir_hazirlaniyor";
+  const secili = pending ?? v.secili;
+  const toggle = async (i: number) => {
+    const next = secili.includes(i) ? secili.filter((x) => x !== i) : [...secili, i];
+    setPending(next);
+    try { await api(`/sarki-videolari/${v.id}`, { method: "PATCH", json: { secili: next } }); res.refresh(); }
+    catch (e) { setPending(null); setAskErr((e as Error).message); }
+  };
+  const view = { ...v, secili };
 
   const ask = async () => {
     setAskErr("");
     try { await api(`/sarki-videolari/${v.id}/fikir`, { method: "POST", json: { mesaj: msg } }); setMsg(""); res.refresh(); }
     catch (e) { setAskErr((e as Error).message); }
   };
-  const pick = async (i: number) => { await api(`/sarki-videolari/${v.id}/fikir-sec`, { method: "POST", json: { sira: i } }); res.refresh(); };
-  const manual = async () => {
-    await api(`/sarki-videolari/${v.id}`, { method: "PATCH", json: { konsept: { ...EMPTY, baslik: "Kendi fikrim", stil_adi: styles[0]?.name ?? "" } } });
-    res.refresh();
+  const manual = async () => { try { await api(`/sarki-videolari/${v.id}/fikirler`, { method: "POST" }); res.refresh(); } catch (e) { setAskErr((e as Error).message); } };
+  const setType = async (t: string) => {
+    if (t === v.icerik_turu) return;
+    try { await api(`/sarki-videolari/${v.id}`, { method: "PATCH", json: { icerik_turu: t } }); res.refresh(); } catch (e) { setAskErr((e as Error).message); }
   };
-  const del = async () => { if (confirm("Bu video taslağı silinsin mi?")) { await api(`/sarki-videolari/${v.id}`, { method: "DELETE" }); router.push("/sarki-videolari"); } };
+  const del = async () => { if (confirm("Bu taslak silinsin mi? Üretilmiş videolar Onay Merkezi'nde kalır.")) { await api(`/sarki-videolari/${v.id}`, { method: "DELETE" }); router.push("/sarki-videolari"); } };
   const fJobErr = v.fikir_isi?.durum === "failed" ? v.fikir_isi.hata : null;
-  const uJobErr = v.uretim_isi?.durum === "failed" ? v.uretim_isi.hata : null;
+  const items = v.uretimler ?? [];
 
   return (
     <>
       <p className="small"><Link href="/sarki-videolari">← Şarkı Videoları</Link></p>
-      <h1>{v.sarki} <span className="muted small">· {fmtDur(v.baslangic)}–{fmtDur(v.bitis)} · {Math.round(v.sure)} sn</span></h1>
-      <p><span className="badge">{STATUS_TR[v.durum] ?? v.durum}</span></p>
-
-      {["hazir", "onaylandi", "reddedildi"].includes(v.durum) && (
-        <div className="card">
-          <h2>Video</h2>
-          <video key={String(v.bilgi.boyut)} src={`/api/sarki-videolari/${v.id}/video`} poster={`/api/sarki-videolari/${v.id}/kucuk-resim`} controls playsInline
-            style={{ width: "100%", maxWidth: 360, aspectRatio: "9 / 16", background: "#000", borderRadius: 10, display: "block" }} />
-          <p className="small muted">{String(v.bilgi.plan_sayisi ?? "")} plan · söz stili: {String(v.bilgi.stil ?? "")}{v.not ? ` · not: “${v.not}”` : ""}</p>
-          <div className="row">
-            <Link className="btn primary" href="/onay-merkezi?tur=sarki">Onay Merkezi'nde karar ver</Link>
-            <a className="btn" href={`/api/sarki-videolari/${v.id}/video?indir=true`}>İndir</a>
-          </div>
-          {v.goruntuler.length > 0 && (
-            <details style={{ marginTop: 8 }}>
-              <summary className="small" style={{ cursor: "pointer" }}>Kullanılan telifsiz görüntüler ({v.goruntuler.length})</summary>
-              <ul className="small">{v.goruntuler.map((g) => <li key={g.id}><a href={g.sayfa} target="_blank" rel="noreferrer">Pixabay #{g.id}</a> · {g.kullanici} · “{g.arama}”</li>)}</ul>
-            </details>
-          )}
-        </div>
-      )}
-      <JobBar j={v.uretim_isi} label="Video" />
-      {uJobErr && <div className="card err small">Video üretilemedi: {uJobErr}</div>}
+      <h1>{v.sarki} <span className="muted small">· {fmtDur(v.baslangic)}–{fmtDur(v.bitis)} · {v.sure.toFixed(1)} sn</span></h1>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <span className="badge">{STATUS_TR[v.durum] ?? v.durum}</span>
+        {(["lyrics", "ai_uretim"] as const).map((t) => (
+          <button key={t} className={`btn ${v.icerik_turu === t ? "primary" : ""}`} disabled={busy} onClick={() => setType(t)}>{TYPE_TR[t]}</button>
+        ))}
+      </div>
 
       <div className="card">
         <h2>Yapay zekâ ile fikir</h2>
-        <p className="muted small">Yapay zekâ bu kesitin sözlerine, şarkının havasına ve Viral Radar'daki formatlara bakıp fikir önerir. Beğenmediğiniz yeri yazın, düzeltsin.{" "}
+        <p className="muted small">Yapay zekâ kesitin sözlerine, şarkının havasına, video türüne ve Viral Radar'daki formatlara bakıp fikir önerir. Tümü için yorum yazabilir ya da her fikri kendi kartından ayrı ayrı düzelttirebilirsiniz.{" "}
           {v.fikir_saglayici?.tur === "claude"
             ? "Şu an Claude kullanılıyor: hızlı, her soru birkaç sent (bütçe limitine tabi); şarkının sesi gönderilmez, yalnızca yazı."
-            : `Şu an sunucudaki ücretsiz yapay zekâ kullanılıyor (${v.fikir_saglayici?.model ?? "yerel model"}): para tutmaz, veri dışarı çıkmaz; bir yanıt 1–3 dakika sürebilir, ilk seferde model bir kez indirilir.`}
-          {" "}Ayarlar'dan değiştirilebilir.</p>
+            : `Şu an sunucudaki ücretsiz yapay zekâ kullanılıyor (${v.fikir_saglayici?.model ?? "yerel model"}): para tutmaz, veri dışarı çıkmaz; bir yanıt birkaç dakika sürebilir.`}</p>
         {v.sohbet.map((m, i) => (
           <div key={i} className="small" style={{ margin: "6px 0", textAlign: m.rol === "kullanici" ? "right" : "left" }}>
             <span style={{ display: "inline-block", padding: "6px 10px", borderRadius: 10, background: m.rol === "kullanici" ? "#2a3550" : "#262626", maxWidth: "85%" }}>
-              {m.metin}
+              {m.sira != null ? <span className="muted">{m.sira + 1}. fikir: </span> : null}{m.metin}
             </span>
           </div>
         ))}
@@ -142,29 +327,31 @@ export default function SongVideoPage() {
         {(v.hata && !fJobErr) && <div className="err small">{v.hata}</div>}
         {askErr && <div className="err small">{askErr}</div>}
         <div className="row" style={{ marginTop: 8 }}>
-          <input className="input" style={{ flex: 1 }} placeholder={v.fikirler.length ? "Ör. 2. fikir güzel ama daha karanlık olsun, kanca soru olsun" : "İsteğe bağlı: aklınızdaki his/fikir"}
+          <input className="input" style={{ flex: 1 }} placeholder={v.fikirler.length ? "Tüm fikirler için yorum (ör. daha karanlık, kanca soru olsun)" : "İsteğe bağlı: aklınızdaki his/fikir"}
             value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy} />
-          <button className="btn primary" disabled={busy} onClick={ask}>{v.fikirler.length ? "Gönder" : "Fikir öner"}</button>
+          <button className="btn primary" disabled={busy} onClick={ask}>{v.fikirler.length ? "Tümünü yeniden öner" : "Fikir öner"}</button>
         </div>
-        {!v.konsept && !v.fikirler.length && <button className="btn" style={{ marginTop: 8 }} onClick={manual}>Fikri kendim yazacağım</button>}
+        <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={manual}>Kendi fikrimi yazacağım</button>
       </div>
 
       {v.fikirler.length > 0 && (
-        <div className="grid">
-          {v.fikirler.map((f, i) => (
-            <div key={i} className="card" style={{ padding: 12, outline: v.konsept?.baslik === f.baslik && v.konsept?.kanca_yazisi === f.kanca_yazisi ? "2px solid #6b8cff" : undefined }}>
-              <strong>{i + 1}. {f.baslik}</strong>
-              <div className="muted small">{f.format_adi} · {f.stil_adi} · {f.kesme_vurus} vuruşta bir kesme</div>
-              <p className="small" style={{ margin: "6px 0" }}><strong>Kanca:</strong> {f.kanca_yazisi}</p>
-              <p className="small" style={{ margin: "6px 0" }}><strong>Görüntü:</strong> {f.gorsel_tarif}</p>
-              <p className="muted small" style={{ margin: "6px 0" }}>{f.neden_tutar}</p>
-              <button className="btn" disabled={busy} onClick={() => pick(i)}>Bunu seç</button>
-            </div>
-          ))}
-        </div>
+        <>
+          <h2>Fikirler <span className="muted small">· üretmek istediklerinizi işaretleyin ({secili.length} seçili)</span></h2>
+          {v.fikirler.map((_, i) => <IdeaCard key={`${i}-${v.fikirler[i].baslik}`} v={view} i={i} busy={busy} styles={styles} moods={moods} refresh={res.refresh}
+            on={secili.includes(i)} onToggle={() => toggle(i)} />)}
+        </>
       )}
 
-      {v.konsept && styles.length > 0 && <ConceptEditor v={v} styles={styles} onSaved={res.refresh} />}
+      {v.ayarlar && styles.length > 0 && <SettingsCard v={view} styles={styles} moods={moods} refresh={res.refresh} />}
+      <ProduceCard v={view} busy={busy || pending !== null} refresh={res.refresh} />
+
+      {items.length > 0 && (
+        <>
+          <h2>Bu taslaktan üretilen videolar ({items.length})</h2>
+          <p className="muted small">Hazır olanlar <Link href="/onay-merkezi?tur=sarki">Onay Merkezi</Link>'nde de görünür.</p>
+          {items.map((it) => <ItemRow key={it.id} it={it} refresh={res.refresh} />)}
+        </>
+      )}
 
       <button className="btn danger" style={{ marginTop: 20 }} disabled={busy} onClick={del}>Taslağı sil</button>
     </>

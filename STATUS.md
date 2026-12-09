@@ -27,6 +27,8 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 | 2026-12-09 | Fikir üretimi varsayılan olarak sunucudaki ücretsiz açık ağırlıklı modelle (Ollama, `qwen3:8b`); Claude, Ayarlar'dan seçilebilen ücretli seçenek. Yerel model gerçek olarak henüz denenmedi. | Kullanıcı |
 | 2026-12-09 | Yol 2 kapsamı netleşti: `docs/YOL2-SARKI-VIDEOLARI.md` (15/20–25/40 sn, değişken söz stilleri kütüphanesi, Claude ile birlikte fikir, başta elle başlatma). | Kullanıcı |
 
+| 2026-12-09 | Kapsamlı revizyon planı onaylandı (`docs/GELISTIRME_PLANI_V2.md`). Fikir/plan ücretsiz yerel modelle. Runway sınırları (ayarlardan değişebilir): günlük $10, aylık $50, parti başı $30 — kullanıcıyla teyit edilecek. Estetik puan/konser sınıflama: hem yerel görsel model hem Claude Haiku seçenek olacak, ikisi denenecek. Drive: herkese açık bağlantı içinden gezip seçim (salt-okunur). | Kullanıcı |
+
 ## Değişmez kurallar
 - Stil/kurgu/yazı tipi/geçiş vb. tüm ayarlar Ayarlar ekranından değişir, koda gömülmez.
 - Google Drive erişimi salt okunur (servis hesabına yalnızca Görüntüleyici yetkisi). Orijinallere asla dokunulmaz.
@@ -102,6 +104,17 @@ Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısm�
 - Claude: her çağrıdan önce bütçe kontrolü, sonra gerçek tutar kaydı (Budget'ta görünür). Yayınlanmamış / dış servis izni kapalı şarkı için hiçbir şey gönderilmiyor. Claude'a yalnızca yazı gider (ses gitmez).
 - Viral Radar: 8 başlangıç formatı; kullanıcı bağlantı + anlatım ekler, Claude formatı çıkarır (videoyu izleyemez, anlatımdan çıkarır). Formatlar açılıp kapatılabiliyor.
 - Kullanılan her Pixabay videosunun kaynağı/sahibi kaydediliyor (videonun sayfasında görünür).
+
+## Doğrulananlar — Revizyon Aşama 0+1 (2026-12-09, geliştirme ortamında)
+- 63 otomatik test geçti. Yerel yapay zekâ ve Pixabay testlerde taklit edildi.
+- Sitede aynı anda tek ses/video çalıyor; sayfa değişince çalan duruyor (telefonda denendi).
+- Yeni video akışı: şarkı → tür (Lyrics Video / AI Üretim Video) → dalga editörü (tutamaç sürükleme, yakınlaştırma, ±0,1 sn, vuruşa/ölçüye hizalama, seçimi/imleçten dinleme) → 8 türde öneri (en iyi, nakarat, akılda kalan söz, nakarat öncesi, kıta başı, giriş, köprü, beat drop) → kesit kaydetme.
+- Fikirler: tüm alanlar (konsept, atmosfer, sahneler, renk paleti, akış, ilk saniye, kanca, hedef kitle, neden tutar); çoklu seçim; tek fikri yorumla düzeltme / yeniden üretme; elle fikir ekleme.
+- Ayarlar (proje bazında): görüntü değişimi yok/2/4/8/16 ölçü/YZ; "yok" seçilince tek görüntü kesintisiz döngü; 8 renk havası; yazı kullanımı (söz/kanca/ikisi/yok); söz stili + üzerine yazma.
+- Üretim: fikir başına adet → her video ayrı kayıt (iptal, tekrar, varyasyon, indir, sil). Aynı projede aynı görüntü tekrar kullanılmıyor (yetmezse kullanılıyor).
+- Onay Merkezi: tür, fikir, kanca, araç, maliyet, stil, renk bilgisi; not/revizyon; toplu seç-onayla-reddet; geri al.
+- Eski şarkı videoları yeni üretim kayıtlarına kendiliğinden taşınıyor (kararlar korunarak).
+- Telefonda (iPhone 13) baştan sona: kesit → otomatik 3 fikir → 2 seçim → 3 video (108 sn) → toplu onay. Sayfa hatası yok.
 
 ## Bilinen eksikler / sonra yapılacak
 - Yol 2 Pixabay ve Claude ile GERÇEK olarak henüz denenmedi (bu ortamdan erişim yok, anahtarlar sunucuda). İlk gerçek şarkı videosu sunucuda üretilecek. Pixabay'da dikey video az olabilir; yatay olanlar ortadan kırpılıyor.

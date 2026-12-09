@@ -6,7 +6,7 @@ import LyricStyleEditor from "@/components/LyricStyleEditor";
 
 type Setting = { anahtar: string; deger: unknown; aciklama: string };
 type Section = { bolum: string; baslik: string; ayarlar: Setting[] };
-type Preset = { id: number; name: string; kind: "soz" | "kurgu"; params: Record<string, unknown> };
+type Preset = { id: number; name: string; kind: "soz" | "kurgu" | "renk"; params: Record<string, unknown> };
 
 function SettingField({ s }: { s: Setting }) {
   const [val, setVal] = useState<unknown>(s.deger);
@@ -57,7 +57,7 @@ function PresetEditor({ p, onChange }: { p: Preset; onChange: () => void }) {
   const del = async () => { if (confirm(`"${p.name}" silinsin mi?`)) { await api(`/stiller/${p.id}`, { method: "DELETE" }); onChange(); } };
   return (
     <details className="card" style={{ padding: 14 }}>
-      <summary style={{ cursor: "pointer" }}><strong>{p.name}</strong> <span className="muted small">· {p.kind === "soz" ? "Söz görünümü" : "Kurgu tarzı"}</span></summary>
+      <summary style={{ cursor: "pointer" }}><strong>{p.name}</strong> <span className="muted small">· {p.kind === "soz" ? "Söz görünümü" : p.kind === "renk" ? "Renk havası" : "Kurgu tarzı"}</span></summary>
       <div style={{ marginTop: 12 }}>
         <div className="field"><label>Ad</label><input className="input" value={name} onChange={(e) => setNameV(e.target.value)} /></div>
         {Object.entries(params).map(([k, v]) => (

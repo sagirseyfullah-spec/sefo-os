@@ -112,14 +112,22 @@ settings:
       ideal_en_uzun_saniye: {value: 25, label: "İdeal süre sonu (saniye)"}
       en_uzun_saniye: {value: 40, label: "Video en fazla (saniye)"}
       kanca_yazisi_saniye: {value: 2.5, label: "Kanca yazısı ekranda kaç saniye kalsın"}
-      varsayilan_kesme_vurus: {value: 4, label: "Görüntü kaç vuruşta bir değişsin (fikir başka söylemezse)"}
+      varsayilan_gecis: {value: "yz", label: "Görüntü değişimi varsayılanı: yok, 2, 4, 8, 16 (ölçüde bir) ya da yz (yapay zekâ karar versin)"}
+      olcu_vurus: {value: 4, label: "Bir ölçü kaç vuruş (çoğu şarkıda 4)"}
+      serbest_en_kisa_saniye: {value: 3, label: "Elle seçilen kesit en az (saniye)"}
+      serbest_en_uzun_saniye: {value: 90, label: "Elle seçilen kesit en fazla (saniye)"}
+      oneri_sayisi: {value: 8, label: "En fazla kaç kesit önerisi gösterilsin"}
+      fikirleri_otomatik_iste: {value: true, label: "Ücretsiz yerel yapay zekâ seçiliyse fikirler kesit seçilince otomatik istensin"}
+      fikir_basina_azami_adet: {value: 10, label: "Bir fikirden tek seferde en fazla kaç video üretilebilsin"}
+      ai_varsayilan_yazi: {value: "kanca", label: "AI Üretim Video'da ekrandaki yazı varsayılanı: kanca, soz, kanca_soz ya da yok"}
+      ai_kanca_tum_video: {value: true, label: "AI Üretim Video'da kanca/POV yazısı videonun tamamında kalsın"}
       en_kisa_plan_saniye: {value: 0.8, label: "Bir görüntü en az kaç saniye ekranda kalsın"}
       insan_olabilir: {value: true, label: "Hazır görüntülerde insan olabilir"}
       arama_basina_sonuc: {value: 20, label: "Her arama kelimesi için kaç Pixabay sonucuna bakılsın"}
       azami_farkli_video: {value: 8, label: "Bir videoda en fazla kaç farklı hazır görüntü kullanılsın"}
       ses_giris_yumusatma_saniye: {value: 0.05, label: "Ses girişinde yumuşatma (saniye)"}
       ses_cikis_yumusatma_saniye: {value: 0.6, label: "Ses sonunda yumuşatma (saniye)"}
-      fikir_sayisi: {value: 3, label: "Claude her seferinde kaç fikir önersin"}
+      fikir_sayisi: {value: 3, label: "Yapay zekâ her seferinde kaç fikir önersin"}
       fikir_dusunme_seviyesi: {value: "medium", label: "Claude düşünme seviyesi (low, medium, high) — yüksek = daha iyi ama daha pahalı"}
 
 # Stil ön ayarları: söz görünümü ve kurgu tarzı. Ayarlar ekranından çoğaltılıp düzenlenebilir.
@@ -204,6 +212,41 @@ presets:
     params: {yazi_tipi: "Abril Fatface", boyut_yuzde: 4.8, kalinlik: 400, renk: "#FFFFFF", vurgu_rengi: "#FFFFFF", kontur: 0, golge: 0.8, kutu: false, konum: "ust", animasyon: "buyume", buyuk_harf: false, satir_basina_azami_karakter: 20}
 
 # Viral Radar başlangıç listesi (genel kalıplar; kimsenin videosu kullanılmaz). Tablo boşsa bir kez yüklenir.
+  # --- Renk havaları (surum 3): videonun genel renk/atmosferi. Değerler: parlaklik (-0.3..0.3), kontrast (0.5..1.8),
+  # doygunluk (0..2), sicaklik (-1 soğuk .. 1 sıcak), gren (0..1), vinyet (0 kapalı / 1 açık) ---
+  - name: "Doğal"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: 0, kontrast: 1, doygunluk: 1, sicaklik: 0, gren: 0, vinyet: 0}
+  - name: "Sıcak gün batımı"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: 0.02, kontrast: 1.05, doygunluk: 1.15, sicaklik: 0.7, gren: 0, vinyet: 1}
+  - name: "Gece mavisi"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: -0.04, kontrast: 1.1, doygunluk: 0.9, sicaklik: -0.7, gren: 0, vinyet: 1}
+  - name: "Siyah-beyaz"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: 0, kontrast: 1.2, doygunluk: 0, sicaklik: 0, gren: 0.2, vinyet: 1}
+  - name: "Nostaljik film"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: 0.02, kontrast: 0.92, doygunluk: 0.75, sicaklik: 0.4, gren: 0.45, vinyet: 1}
+  - name: "Soluk pastel"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: 0.05, kontrast: 0.85, doygunluk: 0.7, sicaklik: 0.15, gren: 0, vinyet: 0}
+  - name: "Neon gece"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: -0.03, kontrast: 1.2, doygunluk: 1.4, sicaklik: -0.3, gren: 0, vinyet: 1}
+  - name: "Sert kontrast"
+    kind: "renk"
+    surum: 3
+    params: {parlaklik: -0.02, kontrast: 1.35, doygunluk: 1.05, sicaklik: 0, gren: 0.1, vinyet: 1}
+
 viral_formatlar:
   - name: "POV: tek cümlelik durum"
     hook: "Ekranda 'POV: ...' ile başlayan, izleyicinin kendini koyabileceği tek cümle."

@@ -18,7 +18,7 @@ from ..config import env
 from ..db import session_scope
 from ..jobs.handlers import Context, PermanentError, handler
 from ..models import Lyrics, LyricsSync, Song, SongVideo, StylePreset, ViralFormat
-from . import local_llm, segment
+from . import local_llm, project, segment
 
 # $ / 1M token (giriş, çıkış). Bilinmeyen model için en pahalısı varsayılır (bütçe korunur).
 PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50),
@@ -29,19 +29,51 @@ ESTIMATE_USD = 0.15  # tek fikir çağrısı için üst tahmin (bütçe kontrol�
 
 
 class Idea(BaseModel):
-    baslik: str
+    baslik: str                  # konsept adı
+    fikir: str                   # kreatif fikir (1–3 cümle)
     format_adi: str
-    kanca_yazisi: str
-    neden_tutar: str
-    gorsel_tarif: str
-    arama_kelimeleri: list[str]
-    kesme_vurus: int
-    stil_adi: str
+    atmosfer: str                # görsel atmosfer
+    sahneler: list[str]          # kullanılacak görüntüler / sahneler (sırayla)
+    renk_paleti: str
+    akis: str                    # hikâye ya da görsel akış
+    ilk_saniye: str              # ilk saniyelerde dikkat çekme yöntemi
+    kanca_yazisi: str            # boş olabilir
+    stil_adi: str                # söz stili (listeden)
+    renk_havasi: str             # renk havası (listeden)
+    gecis_olcu: int              # görüntü kaç ölçüde bir değişsin: 0 (hiç), 2, 4, 8, 16
+    hedef_kitle: str
+    neden_tutar: str             # neden paylaşılır
+    arama_kelimeleri: list[str]  # İngilizce görüntü arama kelimeleri
 
 
 class IdeaSet(BaseModel):
     mesaj: str
     fikirler: list[Idea]
+
+
+class StrikingLine(BaseModel):
+    no: int
+    neden: str
+
+
+class StrikingSet(BaseModel):
+    satirlar: list[StrikingLine]
+
+
+GECIS_OLCU = (0, 2, 4, 8, 16)
+IDEA_DEFAULTS = {"baslik": "", "fikir": "", "format_adi": "", "atmosfer": "", "sahneler": [], "renk_paleti": "", "akis": "",
+                 "ilk_saniye": "", "kanca_yazisi": "", "stil_adi": "", "renk_havasi": "", "gecis_olcu": 4, "hedef_kitle": "",
+                 "neden_tutar": "", "arama_kelimeleri": []}
+
+
+def normalize_idea(d: dict | None) -> dict:
+    """Eski (v1) fikirleri yeni biçime tamamlar; eksik alanlara boş değer koyar."""
+    d = dict(d or {})
+    if "gecis_olcu" not in d and d.get("kesme_vurus"):
+        d["gecis_olcu"] = min(GECIS_OLCU[1:], key=lambda x: abs(x - max(1, int(d["kesme_vurus"])) / 4))
+    if not d.get("atmosfer") and d.get("gorsel_tarif"):
+        d["atmosfer"] = d["gorsel_tarif"]
+    return {**IDEA_DEFAULTS, **d}
 
 
 class FormatExtract(BaseModel):
@@ -56,17 +88,29 @@ SYSTEM = """You help a Turkish recording artist (SEFO) turn a short part of a re
 (Instagram Reels / TikTok) whose goal is to make the song spread as a sound.
 
 Hard constraints of the production pipeline — every idea must be buildable with them:
-- Visuals are ONLY royalty-free stock videos found on Pixabay by English search keywords. No filming, no AI-generated \
-images or video, no footage of the artist, no other people's videos or copyrighted material.
-- The song audio plays under the video and the synced lyrics appear on screen in one of the given lyric styles.
-- An on-screen hook text appears in the first ~2 seconds. It must be short (max ~60 characters), in Turkish, and \
-make the viewer stop scrolling. It must not claim facts about the artist or promise things that are not true.
-- Cuts land on the beat every N beats (kesme_vurus: 1, 2, 4 or 8).
+- Visuals are royalty-free stock videos found on Pixabay by English search keywords (arama_kelimeleri). No filming, no \
+footage of the artist, never imitate or generate the artist's face or identity, no other people's videos or copyrighted material.
+- The original song audio always plays under the video, unchanged.
+- On-screen hook text (kanca_yazisi) must be in Turkish, short (max ~60 characters), make the viewer stop scrolling, \
+and must not claim facts about the artist or promise things that are not true. It may be empty if the idea needs no text.
+- Visual changes land on bar lines: gecis_olcu is how many bars each shot lasts: 0 (one single shot for the whole video), \
+2, 4, 8 or 16. Calm, hypnotic or single-image ideas use 0 or 8–16; energetic ideas 2–4.
 
-Adapt the given viral formats to this song in your own way; never copy a specific existing video. \
+Adapt the given viral formats to this song in your own way; never copy a specific existing video. The ideas must be \
+clearly different from each other (different concept, visuals, opening and colours). \
 Write all text fields in natural Turkish, except arama_kelimeleri: 3–6 short English Pixabay search phrases \
-(concrete visual subjects, e.g. "rain window night", "city lights traffic"). stil_adi must be exactly one of the given \
-lyric style names. mesaj is a short, plain Turkish reply to the user (1–3 sentences), no technical jargon."""
+(concrete visual subjects, e.g. "rain window night", "city lights traffic"). sahneler: 2–6 short Turkish scene descriptions \
+in order. stil_adi and renk_havasi must be exactly one of the given names. mesaj is a short, plain Turkish reply to the \
+user (1–3 sentences), no technical jargon."""
+
+CONTENT_BRIEF = {
+    "lyrics": """Content type: LYRICS VIDEO. The synced lyrics on screen are the star: accuracy, timing, readability and \
+beautiful placement come first. Visuals create a mood behind the words (minimal, cinematic, nostalgic, night/city, \
+luxury/fashion, single image, moving typography, rhythmic/hypnotic). The hook text is optional and short.""",
+    "ai_uretim": """Content type: VIRAL CONCEPT VIDEO. A creative idea that helps the song go viral: POV, humour/meme, \
+relationship themes, a tiny story, surreal, cinematic short, dance, nostalgia, hypnotic/satisfying, current trends. \
+Lyrics are optional. The on-screen text is often a POV/meme caption that carries the idea.""",
+}
 
 
 def _price(model: str) -> tuple[float, float]:
@@ -163,7 +207,9 @@ def _mark_failed(payload: dict) -> None:
 
 @handler("sarki_fikir", "Video fikri (yapay zekâ)", on_final_failure=_mark_failed)
 def ideas_job(ctx: Context) -> dict:
+    """Tüm fikirleri (ya da payload'da 'sira' varsa yalnızca o fikri) üretir/revize eder."""
     vid = int(ctx.payload["video_id"])
+    only = ctx.payload.get("sira")
     with session_scope() as s:
         v = s.get(SongVideo, vid)
         if v is None:
@@ -180,20 +226,38 @@ def ideas_job(ctx: Context) -> dict:
         n = int(cfg.get("fikir_sayisi", 3))
         allow_people = bool(cfg.get("insan_olabilir", True))
         styles = [p.name for p in s.scalars(select(StylePreset).where(StylePreset.kind == "soz").order_by(StylePreset.id))]
+        moods = [p.name for p in s.scalars(select(StylePreset).where(StylePreset.kind == "renk").order_by(StylePreset.id))]
         formats = [f for f in s.scalars(select(ViralFormat).where(ViralFormat.active.is_(True), ViralFormat.status == "hazir"))]
         fmt_text = "\n".join(f"- {f.name}: kanca: {f.hook} | görüntü: {f.visuals} | neden: {f.why}" for f in formats) or "(liste boş)"
         chat = list(v.chat or [])
-        prev = v.ideas or []
+        prev = [normalize_idea(x) for x in (v.ideas or [])]
+        ctype = v.content_type or "lyrics"
+        settings = project.merged(ctype, v.settings, cfg)
+        approved = _approved_examples(s, song.id)
         title, bpm, key = song.title, song.bpm, song.musical_key
         full_lyrics = (lyr.text if lyr else "")[:4000]
         length = round(v.end - v.start, 1)
 
     if not styles:
         raise PermanentError("Ayarlar'da hiç söz stili yok; önce bir stil ekleyin")
+    moods = moods or ["Doğal"]
+    if only is not None and not (0 <= int(only) < len(prev)):
+        raise PermanentError("Yenilenecek fikir bulunamadı")
     seg_text = "\n".join(ln.get("metin", "") for ln in seg_lines) or "(bu kesitte senkron söz yok)"
-    convo = "\n".join(f"{'Kullanıcı' if m['rol'] == 'kullanici' else 'Sen'}: {m['metin']}" for m in chat[-12:])
-    prev_text = "\n".join(f"{i + 1}. {p['baslik']} — kanca: {p['kanca_yazisi']} — stil: {p['stil_adi']}" for i, p in enumerate(prev))
-    user = f"""Şarkı: {title} (tempo ~{bpm or '?'} BPM, ton: {key or '?'})
+    convo = "\n".join(f"{'Kullanıcı' if m['rol'] == 'kullanici' else 'Sen'}"
+                      f"{' (' + str(int(m['sira']) + 1) + '. fikir hakkında)' if m.get('sira') is not None else ''}: {m['metin']}"
+                      for m in chat[-12:])
+    prev_text = "\n".join(f"{i + 1}. {p['baslik']} — {p['fikir'] or p['atmosfer']} — kanca: {p['kanca_yazisi']}" for i, p in enumerate(prev))
+    locked = project.locked_notes(settings)
+    if only is None:
+        task = f"{n} fikir öner. Kullanıcının son yorumu varsa ona göre düzelt; beğendiği şeyleri koru."
+    else:
+        k = int(only) + 1
+        task = (f"YALNIZCA {k}. fikri yeniden yaz ve tam olarak 1 fikir döndür. Kullanıcının {k}. fikir hakkındaki son yorumu "
+                f"varsa ona göre düzelt; yoksa diğer fikirlerden açıkça farklı, yepyeni bir fikir üret.")
+    user = f"""{CONTENT_BRIEF.get(ctype, CONTENT_BRIEF['lyrics'])}
+
+Şarkı: {title} (tempo ~{bpm or '?'} BPM, ton: {key or '?'})
 Kullanılacak kesit: {length} saniye. Bu kesitte söylenen sözler:
 {seg_text}
 
@@ -204,33 +268,114 @@ Viral format listesi:
 {fmt_text}
 
 Söz stilleri (stil_adi bunlardan biri olmalı): {', '.join(styles)}
+Renk havaları (renk_havasi bunlardan biri olmalı): {', '.join(moods)}
 Görüntülerde insan: {'olabilir' if allow_people else 'OLMAMALI (arama kelimelerinde insan geçmesin)'}
+{('Kullanıcının sabitlediği ayarlar (bunlara uy):' + chr(10) + chr(10).join('- ' + x for x in locked)) if locked else ''}
+{('Kullanıcının daha önce onayladığı videoların fikirleri (zevkine örnek; kopyalama):' + chr(10) + approved) if approved else ''}
 
-{('Önceki fikirlerin:' + chr(10) + prev_text) if prev_text else ''}
+{('Mevcut fikirler:' + chr(10) + prev_text) if prev_text else ''}
 {('Konuşma:' + chr(10) + convo) if convo else ''}
 
-{n} fikir öner. Kullanıcının son yorumu varsa ona göre düzelt; beğendiği şeyleri koru."""
+{task}"""
 
     parsed, usd = ask(ctx, ai, SYSTEM, user, IdeaSet, effort, "sarki_video_fikri")
-    ideas = []
-    for it in parsed.fikirler[: max(1, n)]:
-        d = it.model_dump()
-        d["kesme_vurus"] = min((1, 2, 4, 8), key=lambda x: abs(x - int(d.get("kesme_vurus") or 4)))
-        if d["stil_adi"] not in styles:
-            d["stil_adi"] = styles[0]
-        d["arama_kelimeleri"] = [k.strip()[:60] for k in d["arama_kelimeleri"] if k.strip()][:6]
-        d["kanca_yazisi"] = d["kanca_yazisi"].strip()[:90]
-        ideas.append(d)
+    ideas = [_clean(it.model_dump(), styles, moods, settings) for it in parsed.fikirler[: max(1, n if only is None else 1)]]
     if not ideas:
         raise RuntimeError("Yapay zekâ fikir üretmedi; tekrar denenecek")
     with session_scope() as s:
         v = s.get(SongVideo, vid)
-        v.ideas = ideas
-        v.chat = [*list(v.chat or []), {"rol": ai["saglayici"], "metin": parsed.mesaj.strip(),
+        if only is None:
+            v.ideas = ideas
+            v.selected = [i for i in (v.selected or []) if i < len(ideas)]
+        else:
+            cur = [normalize_idea(x) for x in (v.ideas or [])]
+            cur[int(only)] = ideas[0]
+            v.ideas = cur
+        v.chat = [*list(v.chat or []), {"rol": ai["saglayici"], "metin": parsed.mesaj.strip(), "sira": only,
                                         "zaman": datetime.now(timezone.utc).isoformat()}]
         v.status = "fikir_hazir"
         v.error = None
-    return {"fikir": len(ideas), "maliyet_usd": round(usd, 4), "saglayici": ai["saglayici"]}
+    return {"fikir": len(ideas), "maliyet_usd": round(usd, 4), "saglayici": ai["saglayici"], "sira": only}
+
+
+def _clean(d: dict, styles: list[str], moods: list[str], settings: dict) -> dict:
+    d = normalize_idea(d)
+    d["gecis_olcu"] = min(GECIS_OLCU, key=lambda x: abs(x - int(d.get("gecis_olcu") or 0)))
+    if settings.get("gecis") == "yok":
+        d["gecis_olcu"] = 0
+    if d["stil_adi"] not in styles:
+        d["stil_adi"] = styles[0]
+    if d["renk_havasi"] not in moods:
+        d["renk_havasi"] = moods[0]
+    d["arama_kelimeleri"] = [k.strip()[:60] for k in d["arama_kelimeleri"] if k.strip()][:6]
+    d["sahneler"] = [x.strip()[:200] for x in d["sahneler"] if x.strip()][:8]
+    d["kanca_yazisi"] = "" if not project.shows_hook(settings) else d["kanca_yazisi"].strip()[:90]
+    return d
+
+
+def _approved_examples(s, song_id: int, limit: int = 4) -> str:
+    """Onaylanan videoların fikirleri: yeni öneriler kullanıcının zevkine yaklaşsın (ayarları değiştirmez)."""
+    from ..models import ProductionItem
+
+    rows = s.scalars(select(ProductionItem).where(ProductionItem.status == "onaylandi")
+                     .order_by((ProductionItem.song_id == song_id).desc(), ProductionItem.decided_at.desc()).limit(limit))
+    out = []
+    for it in rows:
+        d = normalize_idea(it.idea)
+        note = f" (not: {it.decision_note})" if it.decision_note else ""
+        out.append(f"- {d['baslik']}: {d['fikir'] or d['atmosfer']} | kanca: {d['kanca_yazisi']}{note}")
+    return "\n".join(out)
+
+
+def _striking_failed(payload: dict) -> None:
+    with session_scope() as s:
+        song = s.get(Song, int(payload["song_id"]))
+        if song:
+            ins = dict(song.insights or {})
+            ins.pop("carpici_hazirlaniyor", None)
+            ins["carpici_hata"] = "Akılda kalan sözler bulunamadı; tekrar deneyin."
+            song.insights = ins
+
+
+@handler("akilda_kalan_sozler", "Akılda kalan sözleri bul (yapay zekâ)", on_final_failure=_striking_failed)
+def striking_job(ctx: Context) -> dict:
+    sid = int(ctx.payload["song_id"])
+    with session_scope() as s:
+        song = s.get(Song, sid)
+        if song is None:
+            raise PermanentError("Şarkı bulunamadı")
+        ai = ai_settings(s)
+        if ai["saglayici"] == "claude" and (not song.external_ai_allowed or song.is_unreleased):
+            raise PermanentError("Bu şarkı için dış servis (Claude) izni kapalı")
+        sync = s.get(LyricsSync, sid)
+        lines = [ln for ln in (sync.lines if sync else []) if ln.get("metin", "").strip()]
+        title = song.title
+    if not lines:
+        raise PermanentError("Şarkının senkron sözleri yok")
+    numbered = "\n".join(f"{i + 1}. {ln['metin']}" for i, ln in enumerate(lines))
+    user = f"""Şarkı: {title}. Numaralı söz satırları:
+{numbered}
+
+Sosyal medyada (Reels/TikTok) en akılda kalan, en çarpıcı, alıntılanmaya ve videoya en uygun en fazla 5 satırı seç.
+Nakarat dışındaki güçlü satırları da değerlendir. no: satır numarası. neden: kısa Türkçe açıklama."""
+    parsed, usd = ask(ctx, ai, "You are a music marketing expert for Turkish pop songs.", user, StrikingSet, "low",
+                      "akilda_kalan_sozler")
+    picked, seen = [], set()
+    for x in parsed.satirlar:
+        i = int(x.no) - 1
+        if 0 <= i < len(lines) and i not in seen:
+            seen.add(i)
+            ln = lines[i]
+            picked.append({"metin": ln["metin"], "baslangic": ln["baslangic"], "bitis": ln["bitis"], "neden": x.neden.strip()[:200]})
+    with session_scope() as s:
+        song = s.get(Song, sid)
+        ins = dict(song.insights or {})
+        ins.pop("carpici_hazirlaniyor", None)
+        ins.pop("carpici_hata", None)
+        ins["carpici"] = picked[:5]
+        ins["carpici_zaman"] = datetime.now(timezone.utc).isoformat()
+        song.insights = ins
+    return {"satir": len(picked), "maliyet_usd": round(usd, 4)}
 
 
 def _format_failed(payload: dict) -> None:

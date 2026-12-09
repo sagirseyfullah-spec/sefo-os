@@ -76,7 +76,7 @@ def test_settings_from_defaults_and_editable(code):
 def test_presets_crud(code):
     c = _client(code)
     presets = c.get("/api/stiller").json()
-    assert {p["kind"] for p in presets} == {"soz", "kurgu"}
+    assert {p["kind"] for p in presets} == {"soz", "kurgu", "renk"}
     p = c.post("/api/stiller", json={"name": "Deneme", "kind": "soz", "params": {"boyut_yuzde": 3}}).json()
     p["params"]["boyut_yuzde"] = 5
     assert c.put(f"/api/stiller/{p['id']}", json=p).json()["params"]["boyut_yuzde"] == 5

@@ -181,13 +181,22 @@ def use_claude():
         s.execute(text("""UPDATE app_settings SET value='"claude"' WHERE key='yapay_zeka.fikir_saglayici'"""))
 
 
+def idea_dict(**over):
+    d = {"baslik": "Gece", "fikir": "Yağmurlu camdan şehir", "format_adi": "Gece sürüşü", "atmosfer": "Yağmur, neon",
+         "sahneler": ["Yağmurlu cam", "Şehir ışıkları"], "renk_paleti": "Mavi, mor", "akis": "Yavaş açılış", "ilk_saniye": "Soru",
+         "kanca_yazisi": "Gece 3'te bunu dinleyen?", "stil_adi": "Daktilo", "renk_havasi": "Gece mavisi", "gecis_olcu": 4,
+         "hedef_kitle": "Gece dinleyenler", "neden_tutar": "His", "arama_kelimeleri": ["rain window"]}
+    d.update(over)
+    return d
+
+
 def fake_ideas(*a, **k):
     calls = fake_ideas.calls
     calls.append(a)
-    ideas = [concepts.Idea(baslik=f"Fikir {i}", format_adi="Gece sürüşü", kanca_yazisi="Bu şarkıyı gece dinle",
-                           neden_tutar="Gece hissi", gorsel_tarif="Yağmurlu cam", arama_kelimeleri=["rain window", "city night"],
-                           kesme_vurus=3, stil_adi="Kalın sarı vurgu" if i == 0 else "Olmayan stil") for i in range(3)]
-    return concepts.IdeaSet(mesaj="Üç fikir hazırladım.", fikirler=ideas), 3000, 800, "claude-opus-5-5"
+    ideas = [concepts.Idea(**idea_dict(baslik=f"Fikir {i}", kanca_yazisi="Bu şarkıyı gece dinle", arama_kelimeleri=["rain window", "city night"],
+                                       gecis_olcu=3, stil_adi="Kalın sarı vurgu" if i == 0 else "Olmayan stil",
+                                       renk_havasi="Gece mavisi" if i == 0 else "Olmayan renk")) for i in range(3)]
+    return concepts.IdeaSet(mesaj="Üç fikir hazırladım.", fikirler=ideas[:1] if "YALNIZCA" in a[3] else ideas), 3000, 800, "claude-opus-5-5"
 
 
 fake_ideas.calls = []
@@ -202,18 +211,35 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
                                                      {"baslangic": 20.0, "bitis": 25.0}, {"baslangic": 25.5, "bitis": 28.0}])
     assert r.status_code == 200, r.text
 
+    # Dalga editörü verisi
+    dg = c.get(f"/api/sarkilar/{sid}/dalga").json()
+    assert dg["saniye_basina"] == 50 and abs(len(dg["tepeler"]) / 50 - dg["sure"]) < 0.1 and max(dg["tepeler"]) <= 1
+    assert dg["olculer"] and dg["vuruslar"] and len(dg["satirlar"]) == 4 and "anahtar" not in dg
+
     sug = c.get(f"/api/sarkilar/{sid}/video-kesitleri").json()
     assert sug["senkron_var"] and sug["oneriler"] and sug["dis_servis_izni"]
     o = sug["oneriler"][0]
-    assert 15 <= o["bitis"] - o["baslangic"] <= 40 and o["sozler"]
+    assert o["tur"] == "en_iyi" and 15 <= o["bitis"] - o["baslangic"] <= 40 and o["sozler"]
+    assert {t["kod"] for t in sug["icerik_turleri"]} == {"lyrics", "ai_uretim"}
 
-    assert c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 10}).status_code == 422  # <15 sn
-    v = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 3.6, "bitis": 23.6}).json()
+    # Kayıtlı kesitler: serbest süre (ör. 8 sn), aynı şarkıdan birden fazla
+    g1 = c.post(f"/api/sarkilar/{sid}/kesitler", json={"baslangic": 3.6, "bitis": 23.6, "ad": "Benim kesitim"}).json()
+    g2 = c.post(f"/api/sarkilar/{sid}/kesitler", json={"baslangic": 19.5, "bitis": 27.5, "tur": "nakarat"}).json()
+    assert g2["ad"].startswith("Nakarat") and g2["sure"] == 8.0
+    assert c.post(f"/api/sarkilar/{sid}/kesitler", json={"baslangic": 1, "bitis": 2}).status_code == 422  # < 3 sn
+    assert [x["id"] for x in c.get(f"/api/sarkilar/{sid}/kesitler").json()] == [g1["id"], g2["id"]]
+    assert c.patch(f"/api/kesitler/{g2['id']}", json={"baslangic": 19.0, "bitis": 27.5}).json()["baslangic"] == 19.0
+    assert c.delete(f"/api/kesitler/{g2['id']}").json()["silindi"]
+
+    use_claude()   # yerelde fikirler otomatik istenirdi; bu testte Claude taklidi kullanılıyor
+    assert c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 2}).status_code == 422  # < 3 sn
+    assert c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 10, "icerik_turu": "x"}).status_code == 422
+    v = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 3.6, "bitis": 23.6, "kesit_id": g1["id"]}).json()
     vid = v["id"]
-    assert v["durum"] == "taslak"
+    assert v["durum"] == "taslak" and v["icerik_turu"] == "lyrics" and v["kesit_id"] == g1["id"]
+    assert v["ayarlar"]["gecis"] == "yz" and v["ayarlar"]["yazi_kullanimi"] == "kanca_soz"
 
     # Claude fikirleri (taklit) — ücret kaydı ve bütçe
-    use_claude()
     fake_ideas.calls.clear()
     monkeypatch.setattr(concepts, "call_claude", fake_ideas)
     assert c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": ""}).status_code == 200
@@ -221,49 +247,68 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
     assert worker.run_one() is True
     v = c.get(f"/api/sarki-videolari/{vid}").json()
     assert v["durum"] == "fikir_hazir" and len(v["fikirler"]) == 3, v
-    assert v["fikirler"][0]["kesme_vurus"] in (2, 4) and v["fikirler"][1]["stil_adi"] == "Sade"  # bilinmeyen stil düzeltildi
+    f0, f1 = v["fikirler"][0], v["fikirler"][1]
+    assert f0["gecis_olcu"] in (2, 4) and f1["stil_adi"] == "Sade" and f1["renk_havasi"] == "Doğal"  # bilinmeyenler düzeltildi
+    assert f0["renk_havasi"] == "Gece mavisi" and f0["sahneler"] and f0["hedef_kitle"]
     assert v["sohbet"][-1]["rol"] == "claude" and v["fikir_saglayici"]["tur"] == "claude"
     model, effort, system, user, schema = fake_ideas.calls[0]
-    assert model == "claude-opus-5-5" and "Gel bana" in user or "Kalbim" in user
-    assert "Kalın sarı vurgu" in user and "Gece sürüşü" in user  # stil ve format listesi gönderildi
+    assert model == "claude-opus-5-5" and ("Gel bana" in user or "Kalbim" in user)
+    assert "Kalın sarı vurgu" in user and "Gece sürüşü" in user and "Gece mavisi" in user and "LYRICS VIDEO" in user
     with session_scope() as s:
         cost = s.scalars(select(CostEntry)).all()
         assert len(cost) == 1 and float(cost[0].amount_usd) == pytest.approx(3000 / 1e6 * 4 + 800 / 1e6 * 20)
 
-    # Yorumla düzeltme isteği konuşmaya eklenir
-    c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": "Daha karanlık olsun"})
+    # Yalnızca 2. fikri yorumla düzelt: diğerleri aynı kalır
+    c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": "Daha karanlık olsun", "sira": 1})
     worker.run_one()
-    assert "Daha karanlık olsun" in fake_ideas.calls[-1][3]
+    assert "Daha karanlık olsun" in fake_ideas.calls[-1][3] and "YALNIZCA 2. fikri" in fake_ideas.calls[-1][3]
+    v2 = c.get(f"/api/sarki-videolari/{vid}").json()
+    assert v2["fikirler"][0] == v["fikirler"][0] and v2["fikirler"][2] == v["fikirler"][2] and len(v2["fikirler"]) == 3
+    assert v2["sohbet"][-2]["sira"] == 1 and v2["fikir_isi"]["sira"] == 1
+    assert c.post(f"/api/sarki-videolari/{vid}/fikir", json={"sira": 7}).status_code == 404
 
-    # Fikir seç + elle düzelt
-    v = c.post(f"/api/sarki-videolari/{vid}/fikir-sec", json={"sira": 0}).json()
-    assert v["konsept"]["baslik"] == "Fikir 0" and v["stil_id"]
-    konsept = {**v["konsept"], "kanca_yazisi": "Gece 3'te bunu dinleyen?"}
-    assert c.patch(f"/api/sarki-videolari/{vid}", json={"konsept": konsept}).status_code == 200
+    # Çoklu seçim + elle düzeltme
+    v = c.patch(f"/api/sarki-videolari/{vid}", json={"secili": [0, 2, 9]}).json()
+    assert v["secili"] == [0, 2]
+    f2 = {**v["fikirler"][2], "kanca_yazisi": "Gece 3'te bunu dinleyen?", "arama_kelimeleri": ["sea"]}
+    assert c.put(f"/api/sarki-videolari/{vid}/fikirler/2", json=f2).json()["fikirler"][2]["kanca_yazisi"] == "Gece 3'te bunu dinleyen?"
+    assert c.put(f"/api/sarki-videolari/{vid}/fikirler/5", json=f2).status_code == 404
+    assert c.patch(f"/api/sarki-videolari/{vid}", json={"ayarlar": {"gecis": "8x"}}).status_code == 422
+    assert c.patch(f"/api/sarki-videolari/{vid}", json={"ayarlar": {"renk_havasi": "Yok böyle"}}).status_code == 422
+    v = c.patch(f"/api/sarki-videolari/{vid}", json={"ayarlar": {"gecis": "2", "soz_ayarlari": {"renk": "#FF0000", "kotu": 1}}}).json()
+    assert v["ayarlar"]["gecis"] == "2" and v["ayarlar"]["soz_ayarlari"] == {"renk": "#FF0000"}
 
     # Üretim (Pixabay taklit: yerel yapay videolar)
     stock = [make_stock(tmp_path / f"s{i}.mp4", col, w=w, h=h) for i, (col, w, h) in
-             enumerate([("red", 360, 640), ("blue", 640, 360), ("green", 360, 640)])]
+             enumerate([("red", 360, 640), ("blue", 640, 360), ("green", 360, 640), ("yellow", 360, 640)])]
     searched = []
 
     def fake_search(q, **kw):
         searched.append((q, kw["allow_people"]))
-        base = 100 if "rain" in q else 200
+        base = {"rain window": 100, "city night": 200, "sea": 300}[q]
+        n = {100: 2, 200: 1, 300: 1}[base]
         return [{"id": base + i, "sayfa": f"https://pixabay.com/v/{base + i}", "etiketler": [], "sure": 6.0, "kullanici": "u",
-                 "url": "x", "genislik": 360, "yukseklik": 640, "kucuk_resim": "", "dikey": True, "begeni": 0, "_yol": str(stock[i])}
-                for i in range(2 if base == 100 else 1)]
+                 "url": "x", "genislik": 360, "yukseklik": 640, "kucuk_resim": "", "dikey": True, "begeni": 0,
+                 "_yol": str(stock[{100: 0, 101: 1, 200: 2, 300: 3}[base + i]])} for i in range(n)]
 
     monkeypatch.setattr(pixabay, "search", fake_search)
     monkeypatch.setattr(pixabay, "download", lambda item, session=None: __import__("pathlib").Path(item["_yol"]))
-    assert c.post(f"/api/sarki-videolari/{vid}/uret", json={}).status_code == 200
-    assert worker.run_one() is True
-    v = c.get(f"/api/sarki-videolari/{vid}").json()
-    assert v["durum"] == "hazir", v
-    assert v["uretim_isi"]["durum"] == "succeeded"
-    assert {g["id"] for g in v["goruntuler"]} == {100, 101, 200} and all(g["kaynak"] == "Pixabay" for g in v["goruntuler"])
-    assert v["bilgi"]["stil"] == "Kalın sarı vurgu" and v["bilgi"]["soz_satiri"] >= 2 and v["bilgi"]["plan_sayisi"] >= 3
+    assert c.post(f"/api/sarki-videolari/{vid}/uret", json={"adetler": {"0": 0, "2": 0}}).status_code == 422
+    r = c.post(f"/api/sarki-videolari/{vid}/uret", json={"adetler": {"0": 2, "2": 1}}).json()
+    assert r["toplam"] == 3 and r["tahmini_maliyet_usd"] == 0
+    items = c.get(f"/api/uretimler?proje_id={vid}").json()["ogeler"]
+    assert len(items) == 3 and all(x["durum"] == "sirada" and x["arac"] == "telifsiz" for x in items)
+    first, second, third = sorted(items, key=lambda x: x["id"])
+    assert first["fikir_sira"] == 0 and third["fikir_sira"] == 2
 
-    mp4 = c.get(f"/api/sarki-videolari/{vid}/video")
+    assert worker.run_one() is True
+    a = c.get(f"/api/uretimler/{first['id']}").json()
+    assert a["durum"] == "hazir", a
+    assert a["is"]["durum"] == "succeeded" and a["bilgi"]["olcu_basi"] == 2 and a["bilgi"]["renk"] == "Gece mavisi"
+    assert {g["id"] for g in a["goruntuler"]} == {100, 101, 200} and all(g["kaynak"] == "Pixabay" for g in a["goruntuler"])
+    assert a["bilgi"]["stil"] == "Kalın sarı vurgu" and a["bilgi"]["soz_satiri"] >= 2 and a["bilgi"]["plan_sayisi"] >= 3
+
+    mp4 = c.get(f"/api/uretimler/{first['id']}/video")
     assert mp4.status_code == 200
     f = tmp_path / "out.mp4"
     f.write_bytes(mp4.content)
@@ -273,31 +318,62 @@ def test_song_video_full_flow(small, wav, tmp_path, monkeypatch):  # noqa: F811
     assert (vs["width"], vs["height"]) == (270, 480)
     assert any(s["codec_type"] == "audio" for s in info["streams"])
     assert float(info["format"]["duration"]) == pytest.approx(20.0, abs=0.15)
-    assert c.get(f"/api/sarki-videolari/{vid}/kucuk-resim").status_code == 200
+    assert c.get(f"/api/uretimler/{first['id']}/kucuk-resim").status_code == 200
+
+    # İkinci video (aynı fikir) iptal edilir; üçüncüsü üretilir
+    assert c.post(f"/api/uretimler/{second['id']}/iptal").json()["durum"] == "iptal"
+    while worker.run_one():
+        pass
+    assert c.get(f"/api/uretimler/{second['id']}").json()["durum"] == "iptal"
+    t = c.get(f"/api/uretimler/{third['id']}").json()
+    assert t["durum"] == "hazir" and {g["id"] for g in t["goruntuler"]} == {300}
+
+    # Görüntü hiç değişmesin: tek görüntü, kısa olduğu için fark edilmeyen döngü
+    c.patch(f"/api/sarki-videolari/{vid}", json={"secili": [2], "ayarlar": {"gecis": "yok", "renk_havasi": "Siyah-beyaz"}})
+    r = c.post(f"/api/sarki-videolari/{vid}/uret", json={}).json()
+    worker.run_one()
+    one = c.get(f"/api/uretimler/{r['uretimler'][0]}").json()
+    assert one["durum"] == "hazir" and one["bilgi"]["plan_sayisi"] == 1 and one["bilgi"]["dongu"] is True, one
+    assert one["bilgi"]["renk"] == "Siyah-beyaz" and one["ayarlar"]["gecis"] == "yok"
+    f.write_bytes(c.get(f"/api/uretimler/{one['id']}/video").content)
+    dur = float(json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(f)],
+                                          capture_output=True, text=True, check=True).stdout)["format"]["duration"])
+    assert dur == pytest.approx(20.0, abs=0.15)
 
     # Onay Merkezi kararları
-    assert c.post(f"/api/sarki-videolari/{vid}/karar", json={"karar": "onayla", "not": "Güzel"}).json()["durum"] == "onaylandi"
-    lst = c.get("/api/sarki-videolari?durum=onaylandi").json()
-    assert lst["ogeler"][0]["id"] == vid and lst["ogeler"][0]["karar_veren"] == "Menajer Şule"
-    assert c.post(f"/api/sarki-videolari/{vid}/karar", json={"karar": "geri_al"}).json()["durum"] == "hazir"
-    assert c.get(f"/api/sarki-videolari/{vid}/video?indir=true").headers["content-disposition"].startswith("attachment")
+    assert c.post(f"/api/uretimler/{first['id']}/karar", json={"karar": "onayla", "not": "Güzel"}).json()["durum"] == "onaylandi"
+    lst = c.get("/api/uretimler?durum=onaylandi").json()
+    assert lst["ogeler"][0]["id"] == first["id"] and lst["ogeler"][0]["karar_veren"] == "Menajer Şule"
+    assert lst["sayilar"]["onaylandi"] == 1 and lst["sayilar"]["iptal"] == 1
+    assert c.post(f"/api/uretimler/{third['id']}/karar", json={"karar": "reddet"}).json()["durum"] == "reddedildi"
+    assert c.get(f"/api/uretimler/{first['id']}/video?indir=true").headers["content-disposition"].startswith("attachment")
+    assert c.post(f"/api/uretimler/{second['id']}/karar", json={"karar": "onayla"}).status_code == 409
 
-    # "Görüntüleri değiştir": önceki videolar kullanılmaz
-    searched.clear()
-    c.post(f"/api/sarki-videolari/{vid}/uret", json={"yeni_goruntu": True})
+    # Onaylanan fikir sonraki fikir isteğinde zevk örneği olarak gider
+    c.post(f"/api/sarki-videolari/{vid}/fikir", json={})
     worker.run_one()
-    v = c.get(f"/api/sarki-videolari/{vid}").json()
-    assert v["durum"] == "hata" or v["uretim_isi"]["durum"] in ("failed", "queued")  # hepsi kullanılmıştı → uygun görüntü yok
-    assert "uygun telifsiz video bulunamadı" in (v["uretim_isi"]["hata"] or "")
+    assert "Güzel" in fake_ideas.calls[-1][3] and "onayladığı" in fake_ideas.calls[-1][3]
 
+    # Aynı fikirden yeni varyasyon (reddedilen videodan) ve iptal edilenin tekrar denenmesi
+    nv = c.post(f"/api/uretimler/{third['id']}/tekrar").json()["uretim_id"]
+    assert nv != third["id"]
+    assert c.post(f"/api/uretimler/{second['id']}/tekrar").json()["uretim_id"] == second["id"]
+    assert c.get(f"/api/uretimler/{second['id']}").json()["durum"] == "sirada"
+    assert c.post(f"/api/uretimler/{second['id']}/tekrar").status_code == 409
+
+    # Proje listesi sayıları; taslak silinince videolar Onay Merkezi'nde kalır
+    row = [x for x in c.get("/api/sarki-videolari").json()["ogeler"] if x["id"] == vid][0]
+    assert row["uretim_sayisi"] == 5 and row["onay_bekleyen"] == 1
     assert c.delete(f"/api/sarki-videolari/{vid}").json()["silindi"]
+    assert c.get(f"/api/uretimler/{first['id']}").json()["proje_id"] is None
+    assert c.get(f"/api/uretimler/{first['id']}/video").status_code == 200
 
 
 def test_privacy_and_budget_block_claude(c, wav, monkeypatch):  # noqa: F811
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
-    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
     use_claude()
+    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
     called = []
     monkeypatch.setattr(concepts, "call_claude", lambda *a, **k: called.append(a))
 
@@ -357,7 +433,7 @@ def test_new_presets_reach_existing_installs(c):  # noqa: F811
         settings_store.seed_defaults(s)
     with session_scope() as s:
         names = [p.name for p in s.scalars(select(StylePreset))]
-        assert len(names) == 12 and "Poster (Bebas)" in names
+        assert len(names) == 20 and "Poster (Bebas)" in names and "Gece mavisi" in names
         assert s.get(StylePreset, kept_id).params["renk"] == "#123456"  # kullanıcı değişikliği korunur
         # Kullanıcı bir stili silerse geri gelmez
         s.delete(s.scalar(select(StylePreset).where(StylePreset.name == "Daktilo")))
@@ -422,48 +498,130 @@ def test_inline_schema_has_no_refs():
 
 
 def test_local_ideas_are_free_private_and_pull_model(c, wav, monkeypatch):  # noqa: F811
-    """Varsayılan sağlayıcı yerel: ücret yok, bütçe dolu olsa da çalışır, yayınlanmamış şarkıda da çalışır (veri dışarı çıkmaz)."""
+    """Varsayılan sağlayıcı yerel: ücret yok, bütçe dolu olsa da çalışır, yayınlanmamış şarkıda da çalışır (veri dışarı çıkmaz).
+    Kesit seçilip taslak açılınca fikirler kendiliğinden istenir."""
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
     c.put(f"/api/sarkilar/{sid}", json={"yayinlanmamis": True})
     with session_scope() as s:
         s.execute(text("UPDATE app_settings SET value='0' WHERE key='butce.gunluk_limit_usd'"))
-    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
-    answer = json.dumps({"mesaj": "İki fikir hazırladım.", "fikirler": [
-        {"baslik": "Gece", "format_adi": "Gece sürüşü", "kanca_yazisi": "Gece 3'te bunu dinleyen?", "neden_tutar": "His",
-         "gorsel_tarif": "Yağmur", "arama_kelimeleri": ["rain window"], "kesme_vurus": 4, "stil_adi": "Daktilo"}]}, ensure_ascii=False)
+    answer = json.dumps({"mesaj": "İki fikir hazırladım.", "fikirler": [idea_dict(), idea_dict(baslik="POV", gecis_olcu=0)]},
+                        ensure_ascii=False)
     fake = FakeOllama(answer, reject_think=True)
     monkeypatch.setattr(local_llm.requests, "Session", fake)
     monkeypatch.setattr(concepts, "call_claude", lambda *a, **k: pytest.fail("Claude çağrılmamalı"))
-    v = c.get(f"/api/sarki-videolari/{vid}").json()
+    v = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20, "icerik_turu": "ai_uretim"}).json()
+    vid = v["id"]
+    assert v["durum"] == "fikir_hazirlaniyor" and v["fikir_isi"]["durum"] == "queued"   # otomatik istendi
     assert v["fikir_saglayici"] == {"tur": "yerel", "model": "qwen3:8b"}
-    assert c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": "hüzünlü olsun"}).status_code == 200
+    assert v["ayarlar"]["yazi_kullanimi"] == "kanca" and v["ayarlar"]["kanca_tum_video"] is True
+    assert c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": "x"}).status_code == 409
     assert worker.run_one() is True
     v = c.get(f"/api/sarki-videolari/{vid}").json()
     assert v["durum"] == "fikir_hazir", v
     assert v["fikirler"][0]["kanca_yazisi"] == "Gece 3'te bunu dinleyen?" and v["fikirler"][0]["stil_adi"] == "Daktilo"
+    assert v["fikirler"][1]["gecis_olcu"] == 0
     assert v["sohbet"][-1] == {**v["sohbet"][-1], "rol": "yerel", "metin": "İki fikir hazırladım."}
     kinds = [k for k, _ in fake.posts]
     assert kinds[0] == "pull" and kinds.count("chat") == 2  # model indirildi; "think" reddedilince onsuz tekrar
     chat_body = [b for k, b in fake.posts if k == "chat"][-1]
-    assert chat_body["model"] == "qwen3:8b" and "hüzünlü olsun" in chat_body["messages"][1]["content"]
-    assert chat_body["format"]["type"] == "object"
+    assert chat_body["model"] == "qwen3:8b" and "VIRAL CONCEPT VIDEO" in chat_body["messages"][1]["content"]
+    assert chat_body["format"]["type"] == "object" and "sahneler" in chat_body["format"]["properties"]["fikirler"]["items"]["required"]
     with session_scope() as s:
         assert s.scalars(select(CostEntry)).all() == []  # ücret yok
 
-    # İkinci istekte model zaten var: yeniden indirilmez
+    # Yazısız video: kanca boşaltılır, yapay zekâya da söylenir. İkinci istekte model yeniden indirilmez.
+    c.patch(f"/api/sarki-videolari/{vid}", json={"ayarlar": {"yazi_kullanimi": "yok", "gecis": "yok"}})
     fake.posts.clear()
-    c.post(f"/api/sarki-videolari/{vid}/fikir", json={})
+    c.post(f"/api/sarki-videolari/{vid}/fikir", json={"mesaj": "hüzünlü olsun"})
     worker.run_one()
     assert [k for k, _ in fake.posts] == ["chat", "chat"]
+    prompt = [b for k, b in fake.posts if k == "chat"][-1]["messages"][1]["content"]
+    assert "hüzünlü olsun" in prompt and "No text at all" in prompt and "must NOT change" in prompt
+    v = c.get(f"/api/sarki-videolari/{vid}").json()
+    assert all(f["kanca_yazisi"] == "" and f["gecis_olcu"] == 0 for f in v["fikirler"])
+
+
+def test_striking_lines_and_typed_suggestions(c, wav, monkeypatch):  # noqa: F811
+    sid = upload(c, wav).json()["hedef_id"]
+    worker.run_one()
+    assert c.post(f"/api/sarkilar/{sid}/akilda-kalan-sozler").status_code == 409   # senkron söz yok
+    c.put(f"/api/sarkilar/{sid}/sozler", json={"metin": LYRICS})
+    c.put(f"/api/sarkilar/{sid}/senkron", json=[{"baslangic": 4.0, "bitis": 8.0}, {"baslangic": 8.5, "bitis": 12.0},
+                                                {"baslangic": 20.0, "bitis": 25.0}, {"baslangic": 25.5, "bitis": 28.0}])
+    monkeypatch.setattr(local_llm.requests, "Session", FakeOllama(json.dumps(
+        {"satirlar": [{"no": 3, "neden": "Şehir imgesi"}, {"no": 3, "neden": "tekrar"}, {"no": 99, "neden": "yok"}]}), installed={"qwen3:8b"}))
+    assert c.post(f"/api/sarkilar/{sid}/akilda-kalan-sozler").status_code == 200
+    assert c.get(f"/api/sarkilar/{sid}/video-kesitleri").json()["carpici_hazirlaniyor"] is True
+    assert worker.run_one() is True
+    sug = c.get(f"/api/sarkilar/{sid}/video-kesitleri").json()
+    assert [x["metin"] for x in sug["carpici"]] == ["Gel bana İstanbul'un ışıkları altında"] and not sug["carpici_hazirlaniyor"]
+    kinds = {o["tur"] for o in sug["oneriler"]}
+    assert "en_iyi" in kinds and all(o["tur_adi"] for o in sug["oneriler"])
+
+
+def test_typed_suggestions_pure():
+    lines = [line("bir iki üç", 5, 9), line("dört beş altı", 10, 14), line("yedi sekiz", 30, 34),
+             line("dokuz on", 35, 40), line("on bir on iki", 41, 47), line("on üç", 48, 52), line("son", 70, 72),
+             line("köprü satırı", 90, 95)]
+    sections = [{"tur": "giris", "baslangic": 0, "bitis": 5}, {"tur": "kita", "baslangic": 5, "bitis": 29.5},
+                {"tur": "nakarat", "baslangic": 29.5, "bitis": 53}, {"tur": "kita", "baslangic": 53, "bitis": 85},
+                {"tur": "kopru", "baslangic": 85, "bitis": 100}, {"tur": "nakarat", "baslangic": 100, "bitis": 124}]
+    energy = [0.3] * 29 + [0.9] * 24 + [0.4] * 32 + [0.5] * 15 + [0.9] * 24 + [0.3] * 6
+    out = segment.typed(130, lines, sections, energy, 15, 20, 25, 40, striking=[lines[6]])
+    by = {o["tur"]: o for o in out}
+    assert {"en_iyi", "nakarat_oncesi", "kita_basi", "giris", "beat_drop", "kopru", "carpici_soz"} <= set(by), list(by)
+    assert by["giris"]["baslangic"] <= 1.5 and by["kopru"]["baslangic"] >= 80
+    assert by["carpici_soz"]["baslangic"] <= 70 - segment.PRE_ROLL + 0.01 and by["carpici_soz"]["bitis"] >= 72
+    for o in out:   # söz yarıda kesilmez, süre sınırları korunur, tekrar eden öneri yok
+        assert 15 <= o["bitis"] - o["baslangic"] <= 40
+        for t in (o["baslangic"], o["bitis"]):
+            assert not any(ln["baslangic"] + 0.05 < t < ln["bitis"] - 0.05 for ln in lines)
+    assert segment.drops([0.2] * 10 + [0.9] * 10) == [10.0]
+
+
+def test_bar_cuts_loop_and_grade():
+    bars = [0.4 + 2 * i for i in range(10)]   # 120 BPM, kesit ölçünün ortasında başlıyor
+    assert render.cut_points_bars(bars, 20.0, 0, 0.8, 2.0) == [0.0, 20.0]
+    cuts = render.cut_points_bars(bars, 20.0, 2, 0.8, 2.0)
+    assert cuts == [0.0, 4.4, 8.4, 12.4, 16.4, 20.0]
+    assert render.cut_points_bars([], 16.0, 4, 0.8, 2.0) == [0.0, 8.0, 16.0]
+    d, xf, k = render.loop_plan(6.0, 20.0)
+    assert k * d - (k - 1) * xf >= 20.0 and 0 < xf <= 1.0
+    assert render.loop_plan(30.0, 20.0)[2] == 1
+    assert render.grade_filter({"parlaklik": 0, "kontrast": 1, "doygunluk": 1, "sicaklik": 0, "gren": 0, "vinyet": 0}) == ""
+    g = render.grade_filter({"doygunluk": 0, "sicaklik": 0.5, "gren": 0.5, "vinyet": 1})
+    assert "saturation=0.000" in g and "colorbalance" in g and "noise" in g and "vignette" in g
+
+
+def test_legacy_videos_move_to_production_items(c, wav):  # noqa: F811
+    from app.models import ProductionItem, SongVideo
+    from app.startup import migrate_song_videos_v2
+
+    sid = upload(c, wav).json()["hedef_id"]
+    worker.run_one()
+    with session_scope() as s:
+        s.add(SongVideo(song_id=sid, start=0, end=20, status="onaylandi", chat=[], ideas=[{"baslik": "A", "kesme_vurus": 8}],
+                        concept={"baslik": "A", "kesme_vurus": 8, "kanca_yazisi": "k"}, output_path="/x/a.mp4", thumb_path="/x/a.jpg",
+                        decision_note="iyi", decided_by="Şule"))
+        s.add(SongVideo(song_id=sid, start=0, end=20, status="hata", chat=[], ideas=None))
+    with session_scope() as s:
+        migrate_song_videos_v2(s)
+        migrate_song_videos_v2(s)   # ikinci kez çalışması zararsız
+    with session_scope() as s:
+        items = s.scalars(select(ProductionItem)).all()
+        assert len(items) == 1 and items[0].status == "onaylandi" and items[0].decision_note == "iyi" and items[0].idea_index == 0
+        vs = s.scalars(select(SongVideo).order_by(SongVideo.id)).all()
+        assert [v.status for v in vs] == ["fikir_hazir", "taslak"] and vs[0].selected == [0]
+    lst = c.get("/api/uretimler?durum=onaylandi").json()["ogeler"]
+    assert lst[0]["fikir"]["gecis_olcu"] == 2 and lst[0]["fikir"]["kanca_yazisi"] == "k"
 
 
 def test_local_bad_answer_is_reported(c, wav, monkeypatch):  # noqa: F811
     sid = upload(c, wav).json()["hedef_id"]
     worker.run_one()
-    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]
     monkeypatch.setattr(local_llm.requests, "Session", FakeOllama("bu json değil", installed={"qwen3:8b"}))
-    c.post(f"/api/sarki-videolari/{vid}/fikir", json={})
+    vid = c.post("/api/sarki-videolari", json={"sarki_id": sid, "baslangic": 0, "bitis": 20}).json()["id"]   # otomatik istenir
     while worker.run_one():
         pass
     v = c.get(f"/api/sarki-videolari/{vid}").json()

@@ -49,6 +49,16 @@ Kullanıcı fikir üretiminin ücretsiz olmasını istedi.
 - Testler geçti, ancak bunlar taklit Ollama ile yapıldı. Gerçek model bu geliştirme ortamında indirilemedi.
 - **Sıradaki:** sunucuyu güncelleyip ilk gerçek denemeyi yapmak; hız ve Türkçe kalite ölçülecek. Tahmin: her fikir 1–3 dakika (ekran kartı yok). Yavaş ya da zayıf olursa Ayarlar'dan `qwen3:4b`, `gemma3:4b` gibi başka bir model denenebilir.
 
+## Revizyon — Aşama 0+1 tamam (2026-12-09, sunucuya henüz kurulmadı)
+Plan: `docs/GELISTIRME_PLANI_V2.md`.
+- Sitede tek medya oynatma kuralı.
+- İçerik türleri (Lyrics Video, AI Üretim Video), dalga editörü, kayıtlı kesitler, 8 öneri türü, akılda kalan sözler.
+- Ayrıntılı fikirler, çoklu seçim, fikir başına düzeltme/yeniden üretme.
+- Ölçü bazlı görüntü değişimi (yok = kesintisiz döngü), 8 renk havası, yazı kullanımı seçenekleri.
+- Her video ayrı üretim kaydı; Onay Merkezi'nde toplu işlem.
+- 63 test geçti; telefonda baştan sona denendi. Yerel yapay zekâ hâlâ sunucuda gerçek olarak denenmedi.
+- **Sıradaki (onay bekliyor):** Aşama 2 — Üretim Merkezi, kalıcı kuyruk ekranı, çeşitlilik, kalite kontrol, istatistik.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

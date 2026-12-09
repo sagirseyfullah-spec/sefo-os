@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { installMediaControl, pauseAll } from "@/lib/mediaControl";
 import { NAV } from "@/lib/nav";
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  useEffect(() => { installMediaControl(); }, []);
+  // Sayfa değişince arka planda çalmaya devam eden medya kalmasın.
+  useEffect(() => () => pauseAll(), [path]);
   return (
     <div className="shell">
       <aside className={`sidebar ${open ? "open" : ""}`} onClick={() => setOpen(false)}>

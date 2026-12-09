@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
-export type Preset = { id: number; name: string; kind: "soz" | "kurgu"; params: Record<string, unknown> };
+export type Preset = { id: number; name: string; kind: "soz" | "kurgu" | "renk"; params: Record<string, unknown> };
 type Options = { yazi_tipleri: string[]; animasyonlar: string[]; konumlar: string[]; varsayilan: Record<string, unknown> };
 
-const ANIM_TR: Record<string, string> = {
+export const ANIM_TR: Record<string, string> = {
   yok: "Sabit", belirme: "Yumuşak beliren", buyume: "Büyüyerek gelen", karaoke: "Karaoke (söylendikçe renk dolar)",
   kelime: "Kelime kelime beliren",
 };
-const POS_TR: Record<string, string> = { otomatik: "Alt (açıklama yazısının üstü)", alt: "En alt güvenli alan", orta: "Orta", ust: "Üst" };
+export const POS_TR: Record<string, string> = { otomatik: "Alt (açıklama yazısının üstü)", alt: "En alt güvenli alan", orta: "Orta", ust: "Üst" };
 const LABELS: Record<string, string> = {
   boyut_yuzde: "Yazı boyutu (ekran yüksekliğinin %)", kalinlik: "Kalınlık (400 normal, 700 kalın)",
   renk: "Yazı rengi", vurgu_rengi: "Vurgu rengi (karaokede dolan renk)", kontur: "Kontur kalınlığı (0 = yok)",

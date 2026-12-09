@@ -79,6 +79,20 @@ def song_video_thumb(vid: int) -> Path:
     return song_video_dir() / f"sarki_video_{vid}.jpg"
 
 
+def item_output(item_id: int) -> Path:
+    return song_video_dir() / f"uretim_{item_id}.mp4"
+
+
+def item_thumb(item_id: int) -> Path:
+    return song_video_dir() / f"uretim_{item_id}.jpg"
+
+
+def waveform_cache(song_id: int) -> Path:
+    p = root() / "cache" / "dalga"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / f"sarki_{song_id}.json"
+
+
 def working_song(song_id: int) -> Path:
     p = root() / "calisma" / "sarkilar"
     p.mkdir(parents=True, exist_ok=True)

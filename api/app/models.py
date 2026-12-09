@@ -139,6 +139,7 @@ class Song(Base):
     status: Mapped[str] = mapped_column(String(20), default="hazirlaniyor")
     # Elle düzeltilen alanlar yeniden analizde ezilmez (ör. ["bpm", "musical_key", "bolumler"])
     corrected: Mapped[list] = mapped_column(Json, default=list)
+    insights: Mapped[dict | None] = mapped_column(Json)       # ör. yapay zekânın işaretlediği akılda kalan söz satırları
     is_unreleased: Mapped[bool] = mapped_column(Boolean, default=False)
     external_ai_allowed: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by: Mapped[str | None] = mapped_column(String(120))
@@ -293,9 +294,65 @@ class SongVideo(Base):
     decision_note: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[str | None] = mapped_column(String(120))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # v2: içerik türü (lyrics | ai_uretim), türe özel ayarlar, seçili fikirler (sıra numaraları), kayıtlı kesit
+    content_type: Mapped[str] = mapped_column(String(20), default="lyrics", server_default="lyrics")
+    settings: Mapped[dict | None] = mapped_column(Json)
+    selected: Mapped[list | None] = mapped_column(Json)
+    segment_id: Mapped[int | None] = mapped_column(ForeignKey("song_segments.id", ondelete="SET NULL"))
     created_by: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class SongSegment(Base):
+    """Şarkıdan kaydedilmiş kesit (dalga editöründe elle ya da öneriden). Aynı şarkıdan istenildiği kadar olabilir."""
+
+    __tablename__ = "song_segments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    start: Mapped[float] = mapped_column(Float)
+    end: Mapped[float] = mapped_column(Float)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(24), default="elle")   # elle | nakarat | kita_basi | giris | ...
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProductionItem(Base):
+    """Üretilen tek bir video (bir fikir × bir üretim aracı). Toplu üretimin ve Onay Merkezi'nin birimi.
+
+    status: sirada | uretiliyor | hazir (onay bekliyor) | onaylandi | reddedildi | hata | iptal
+    """
+
+    __tablename__ = "production_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("song_videos.id", ondelete="SET NULL"), index=True)
+    song_id: Mapped[int] = mapped_column(ForeignKey("songs.id", ondelete="CASCADE"), index=True)
+    start: Mapped[float] = mapped_column(Float)
+    end: Mapped[float] = mapped_column(Float)
+    content_type: Mapped[str] = mapped_column(String(20), default="lyrics")
+    engine: Mapped[str] = mapped_column(String(20), default="telifsiz")     # telifsiz | runway | free_ai
+    model: Mapped[str | None] = mapped_column(String(80))
+    idea_index: Mapped[int | None] = mapped_column(Integer)
+    idea: Mapped[dict] = mapped_column(Json)              # üretim anındaki fikrin kopyası
+    settings: Mapped[dict | None] = mapped_column(Json)   # üretim anındaki ayarların kopyası
+    status: Mapped[str] = mapped_column(String(16), default="sirada", index=True)
+    footage: Mapped[list | None] = mapped_column(Json)
+    output_path: Mapped[str | None] = mapped_column(Text)
+    thumb_path: Mapped[str | None] = mapped_column(Text)
+    output_info: Mapped[dict | None] = mapped_column(Json)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    error: Mapped[str | None] = mapped_column(Text)
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    legacy_video_id: Mapped[int | None] = mapped_column(Integer, unique=True)   # eski (v1) videodan taşındıysa
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ViralFormat(Base):

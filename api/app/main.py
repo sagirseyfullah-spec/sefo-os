@@ -125,7 +125,7 @@ def settings_update(key: str, body: SettingUpdate, request: Request, s: Session 
 
 class PresetIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    kind: str = Field(pattern="^(soz|kurgu)$")
+    kind: str = Field(pattern="^(soz|kurgu|renk)$")
     params: dict
 
 

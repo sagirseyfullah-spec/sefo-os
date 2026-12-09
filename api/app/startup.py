@@ -18,6 +18,14 @@ MIGRATIONS = [
     "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS drive_path TEXT",
     "CREATE INDEX IF NOT EXISTS ix_media_files_source_ref ON media_files (source_ref)",
     "CREATE INDEX IF NOT EXISTS ix_media_files_drive_md5 ON media_files (drive_md5)",
+    # v2 şarkı videoları (içerik türü, ayarlar, çoklu fikir, kayıtlı kesit)
+    "ALTER TABLE songs ADD COLUMN IF NOT EXISTS insights JSONB",
+    "ALTER TABLE song_videos ADD COLUMN IF NOT EXISTS content_type VARCHAR(20) NOT NULL DEFAULT 'lyrics'",
+    "ALTER TABLE song_videos ADD COLUMN IF NOT EXISTS settings JSONB",
+    "ALTER TABLE song_videos ADD COLUMN IF NOT EXISTS selected JSONB",
+    "ALTER TABLE song_videos ADD COLUMN IF NOT EXISTS segment_id INTEGER REFERENCES song_segments(id) ON DELETE SET NULL",
+    # vuruş bazlı eski ayarın yerini ölçü bazlı "varsayilan_gecis" aldı
+    "DELETE FROM app_settings WHERE key = 'sarki_videosu.varsayilan_kesme_vurus'",
 ]
 
 
@@ -41,6 +49,40 @@ def init_db(retries: int = 30) -> None:
     with session_scope() as s:
         s.execute(text("SELECT pg_advisory_xact_lock(424243)"))
         seed_defaults(s)
+        migrate_song_videos_v2(s)
         if not access.has_code(s):
             code = access.rotate_code(s)
             log.warning("İLK KURULUM — gizli giriş bağlantısı (bir kez gösterilir): %s", access.link_for(code))
+
+
+def migrate_song_videos_v2(s) -> None:
+    """Eski (tek fikirli) şarkı videolarının çıktılarını yeni üretim kayıtlarına taşır; dosyalar yerinde kalır.
+    Tekrar çalıştırılması zararsızdır (taşınan video bir daha taşınmaz)."""
+    from sqlalchemy import select
+
+    from .models import ProductionItem, SongVideo
+
+    done = set(s.scalars(select(ProductionItem.legacy_video_id).where(ProductionItem.legacy_video_id.is_not(None))))
+    for v in s.scalars(select(SongVideo).where(SongVideo.output_path.is_not(None))):
+        if v.id in done:
+            continue
+        status = v.status if v.status in ("hazir", "onaylandi", "reddedildi") else "hazir"
+        idx = None
+        for i, idea in enumerate(v.ideas or []):
+            if v.concept and idea.get("baslik") == v.concept.get("baslik"):
+                idx = i
+        if idx is None and v.concept:   # elle yazılmış fikir: fikir listesine eklenir
+            v.ideas = [*(v.ideas or []), v.concept]
+            idx = len(v.ideas) - 1
+        s.add(ProductionItem(project_id=v.id, song_id=v.song_id, start=v.start, end=v.end, content_type=v.content_type or "lyrics",
+                             engine="telifsiz", idea_index=idx, idea=v.concept or {}, settings={"stil_id": v.style_preset_id},
+                             status=status, footage=v.footage, output_path=v.output_path, thumb_path=v.thumb_path,
+                             output_info=v.output_info, decision_note=v.decision_note, decided_by=v.decided_by,
+                             decided_at=v.decided_at, legacy_video_id=v.id, created_by=v.created_by, created_at=v.created_at,
+                             finished_at=v.updated_at))
+        if idx is not None:
+            v.selected = sorted({*(v.selected or []), idx})
+    # v2'de proje durumu yalnızca fikir aşamasını gösterir; video durumları üretim kayıtlarındadır.
+    for v in s.scalars(select(SongVideo).where(SongVideo.status.in_(("uretiliyor", "hazir", "onaylandi", "reddedildi", "hata")))):
+        v.status = "fikir_hazir" if v.ideas else "taslak"
+    s.flush()

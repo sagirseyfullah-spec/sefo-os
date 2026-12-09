@@ -1,4 +1,4 @@
-"""Şarkı videoları (Yol 2), söz stilleri önizlemesi ve Viral Radar."""
+"""Şarkı videoları (v2): içerik türü, dalga editörü ve kayıtlı kesitler, çoklu fikir, üretimler; söz stilleri; Viral Radar."""
 
 import subprocess
 import tempfile
@@ -16,41 +16,80 @@ from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
 from ..jobs import queue
-from ..models import Job, LyricsSync, Song, SongVideo, StylePreset, ViralFormat
-from ..songvideo import concepts, lyrics_ass, segment
+from ..models import Job, LyricsSync, ProductionItem, Song, SongSection, SongSegment, SongVideo, StylePreset, ViralFormat
+from ..songvideo import concepts, lyrics_ass, project, segment, waveform
 from ..songvideo.render import FONTS_DIR, _filter_path
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_access)])
 DECISIONS = {"onayla": "onaylandi", "reddet": "reddedildi", "geri_al": "hazir"}
+ITEM_STATUS = ("sirada", "uretiliyor", "hazir", "onaylandi", "reddedildi", "hata", "iptal")
+ENGINES = {"telifsiz": "Telifsiz Görüntüler", "runway": "Runway", "free_ai": "Free AI"}
 
 
-def _job(s: Session, type_: str, vid: int) -> Job | None:
-    return s.scalar(select(Job).where(Job.type == type_, Job.payload["video_id"].as_integer() == vid)
-                    .order_by(Job.id.desc()).limit(1))
+def _job(s: Session, type_: str, key: str, val: int) -> Job | None:
+    return s.scalar(select(Job).where(Job.type == type_, Job.payload[key].as_integer() == val).order_by(Job.id.desc()).limit(1))
 
 
 def _job_out(j: Job | None) -> dict | None:
     if j is None:
         return None
     return {"id": j.id, "durum": j.status, "ilerleme": float(j.progress or 0), "mesaj": j.message,
-            "hata": (j.error or "").split("\n")[0] or None}
+            "hata": (j.error or "").split("\n")[0] or None, "sira": (j.payload or {}).get("sira")}
+
+
+def _song(s: Session, sid: int, ready: bool = True) -> Song:
+    song = s.get(Song, sid)
+    if song is None:
+        raise HTTPException(404, "Şarkı bulunamadı")
+    if ready and song.status != "hazir":
+        raise HTTPException(409, "Şarkı henüz hazırlanmadı")
+    return song
+
+
+def _sections(s: Session, song: Song) -> list[dict]:
+    rows = s.scalars(select(SongSection).where(SongSection.song_id == song.id).order_by(SongSection.start)).all()
+    if rows:
+        return [{"tur": r.kind, "baslangic": float(r.start), "bitis": float(r.end)} for r in rows]
+    return [{"tur": b["tur"], "baslangic": b["baslangic"], "bitis": b["bitis"]} for b in (song.analysis or {}).get("bolum_tahmini") or []]
+
+
+def _cfg(s: Session) -> dict:
+    return settings_store.get_section(s, "sarki_videosu")
+
+
+def _item_out(it: ProductionItem, song_title: str | None = None, job: Job | None = None) -> dict:
+    idea = concepts.normalize_idea(it.idea)
+    return {
+        "id": it.id, "proje_id": it.project_id, "sarki_id": it.song_id, "sarki": song_title, "baslangic": it.start, "bitis": it.end,
+        "sure": round(it.end - it.start, 1), "icerik_turu": it.content_type,
+        "icerik_turu_adi": project.CONTENT_TYPES.get(it.content_type, {}).get("ad", it.content_type),
+        "arac": it.engine, "arac_adi": ENGINES.get(it.engine, it.engine), "model": it.model,
+        "fikir_sira": it.idea_index, "fikir": idea, "ayarlar": it.settings or {}, "durum": it.status,
+        "goruntuler": it.footage or [], "bilgi": it.output_info or {}, "maliyet_usd": round(float(it.cost_usd or 0), 4),
+        "hata": it.error, "not": it.decision_note, "karar_veren": it.decided_by,
+        "karar_tarihi": it.decided_at.isoformat() if it.decided_at else None,
+        "olusturma": it.created_at.isoformat() if it.created_at else None,
+        "baslama": it.started_at.isoformat() if it.started_at else None,
+        "bitis_zamani": it.finished_at.isoformat() if it.finished_at else None,
+        "is": _job_out(job) if job is not None else None,
+    }
 
 
 def _out(v: SongVideo, song: Song | None, s: Session | None = None) -> dict:
+    ideas = [concepts.normalize_idea(x) for x in (v.ideas or [])]
     d = {
         "id": v.id, "sarki_id": v.song_id, "sarki": song.title if song else None, "baslangic": v.start, "bitis": v.end,
-        "sure": round(v.end - v.start, 1), "durum": v.status, "fikirler": v.ideas or [], "sohbet": v.chat or [],
-        "konsept": v.concept, "stil_id": v.style_preset_id, "goruntuler": v.footage or [], "bilgi": v.output_info or {},
-        "hata": v.error, "not": v.decision_note, "karar_veren": v.decided_by,
-        "karar_tarihi": v.decided_at.isoformat() if v.decided_at else None,
-        "olusturma": v.created_at.isoformat() if v.created_at else None,
-        "boyut": (v.output_info or {}).get("boyut"),
+        "sure": round(v.end - v.start, 1), "durum": v.status, "fikirler": ideas, "sohbet": v.chat or [],
+        "secili": [i for i in (v.selected or []) if i < len(ideas)], "icerik_turu": v.content_type or "lyrics",
+        "kesit_id": v.segment_id, "hata": v.error, "olusturma": v.created_at.isoformat() if v.created_at else None,
     }
     if s is not None:
+        d["ayarlar"] = project.merged(d["icerik_turu"], v.settings, _cfg(s))
         ai = concepts.ai_settings(s)
         d["fikir_saglayici"] = {"tur": ai["saglayici"], "model": ai["yerel_model"] if ai["saglayici"] == "yerel" else ai["model"]}
-        d["fikir_isi"] = _job_out(_job(s, "sarki_fikir", v.id))
-        d["uretim_isi"] = _job_out(_job(s, "sarki_videosu_uret", v.id))
+        d["fikir_isi"] = _job_out(_job(s, "sarki_fikir", "video_id", v.id))
+        items = s.scalars(select(ProductionItem).where(ProductionItem.project_id == v.id).order_by(ProductionItem.id.desc())).all()
+        d["uretimler"] = [_item_out(it, song.title if song else None, _job(s, "uretim_ogesi", "item_id", it.id)) for it in items]
     return d
 
 
@@ -62,57 +101,176 @@ def _get(s: Session, vid: int) -> SongVideo:
 
 
 def _check_len(s: Session, a: float, b: float, duration: float | None) -> None:
-    cfg = settings_store.get_section(s, "sarki_videosu")
-    mn, mx = float(cfg.get("en_kisa_saniye", 15)), float(cfg.get("en_uzun_saniye", 40))
+    """Elle seçimde süre serbesttir (Ayarlar'daki geniş sınırlar içinde); öneriler ayrıca ideal süreye göre çıkar."""
+    cfg = _cfg(s)
+    mn, mx = float(cfg.get("serbest_en_kisa_saniye", 3)), float(cfg.get("serbest_en_uzun_saniye", 90))
     if a < 0 or b <= a or (duration and b > duration + 0.05):
         raise HTTPException(422, "Başlangıç/bitiş şarkının içinde olmalı")
     if not (mn - 0.05 <= b - a <= mx + 0.05) and not (duration and duration < mn and b - a >= duration - 0.1):
         raise HTTPException(422, f"Süre {mn:g}–{mx:g} saniye arasında olmalı")
 
 
+def _striking(song: Song) -> list[dict]:
+    return list((song.insights or {}).get("carpici") or [])
+
+
+# ---- Kesit önerileri, dalga, kayıtlı kesitler ----
+
 @router.get("/sarkilar/{sid}/video-kesitleri")
 def segment_suggestions(sid: int, s: Session = Depends(get_session)) -> dict:
-    song = s.get(Song, sid)
-    if song is None:
-        raise HTTPException(404, "Şarkı bulunamadı")
-    if song.status != "hazir":
-        raise HTTPException(409, "Şarkı henüz hazırlanmadı")
-    cfg = settings_store.get_section(s, "sarki_videosu")
+    song = _song(s, sid)
+    cfg = _cfg(s)
     sync = s.get(LyricsSync, sid)
     lines = sync.lines if sync else []
     an = song.analysis or {}
-    sections = an.get("bolum_tahmini") or []
-    sug = segment.suggest(float(song.duration or 0), lines, sections, an.get("enerji_egrisi") or [],
-                          float(cfg.get("en_kisa_saniye", 15)), float(cfg.get("ideal_en_kisa_saniye", 20)),
-                          float(cfg.get("ideal_en_uzun_saniye", 25)), float(cfg.get("en_uzun_saniye", 40)))
+    bars: list[float] = []
+    cache = waveform.cached(sid)
+    if cache:
+        bars = cache.get("olculer") or []
+    sug = segment.typed(float(song.duration or 0), lines, _sections(s, song), an.get("enerji_egrisi") or [],
+                        float(cfg.get("en_kisa_saniye", 15)), float(cfg.get("ideal_en_kisa_saniye", 20)),
+                        float(cfg.get("ideal_en_uzun_saniye", 25)), float(cfg.get("en_uzun_saniye", 40)),
+                        striking=_striking(song), bars=bars, limit=int(cfg.get("oneri_sayisi", 8)))
     for o in sug:
         o["sozler"] = [ln.get("metin", "") for ln in segment.lines_in(lines, o["baslangic"], o["bitis"])]
+    ins = song.insights or {}
     return {"oneriler": sug, "senkron_var": bool(lines), "sure": float(song.duration or 0),
             "dis_servis_izni": bool(song.external_ai_allowed and not song.is_unreleased),
             "fikir_saglayici": concepts.ai_settings(s)["saglayici"],
+            "carpici": _striking(song), "carpici_hazirlaniyor": bool(ins.get("carpici_hazirlaniyor")), "carpici_hata": ins.get("carpici_hata"),
+            "carpici_isi": _job_out(_job(s, "akilda_kalan_sozler", "song_id", sid)),
+            "icerik_turleri": [{"kod": k, **v} for k, v in project.CONTENT_TYPES.items()],
             "sinirlar": {"en_kisa": cfg.get("en_kisa_saniye"), "ideal": [cfg.get("ideal_en_kisa_saniye"), cfg.get("ideal_en_uzun_saniye")],
-                         "en_uzun": cfg.get("en_uzun_saniye")}}
+                         "en_uzun": cfg.get("en_uzun_saniye"), "serbest": [cfg.get("serbest_en_kisa_saniye", 3), cfg.get("serbest_en_uzun_saniye", 90)]}}
 
+
+@router.get("/sarkilar/{sid}/dalga")
+def song_waveform(sid: int, s: Session = Depends(get_session)) -> dict:
+    """Dalga editörü verisi: ses dalgası, vuruş/ölçü ızgarası, bölümler, senkron satırlar, kayıtlı kesitler."""
+    song = _song(s, sid)
+    audio = Path(song.master_path)
+    if not audio.exists():
+        raise HTTPException(404, "Şarkının ses dosyası bulunamadı")
+    cfg = _cfg(s)
+    try:
+        data = waveform.get(sid, audio, float(song.bpm) if song.bpm else None, int(cfg.get("olcu_vurus", 4)))
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(500, "Ses dalgası çıkarılamadı") from e
+    sync = s.get(LyricsSync, sid)
+    data = {k: v for k, v in data.items() if k != "anahtar"}
+    data["bolumler"] = _sections(s, song)
+    data["satirlar"] = [{"metin": ln.get("metin", ""), "baslangic": ln["baslangic"], "bitis": ln["bitis"]}
+                        for ln in (sync.lines if sync else []) if ln.get("bitis", 0) > ln.get("baslangic", 0)]
+    data["ton"] = song.musical_key
+    data["sarki_bpm"] = float(song.bpm) if song.bpm else None
+    return data
+
+
+@router.post("/sarkilar/{sid}/akilda-kalan-sozler")
+def find_striking(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    song = _song(s, sid)
+    if concepts.ai_settings(s)["saglayici"] == "claude" and (not song.external_ai_allowed or song.is_unreleased):
+        raise HTTPException(409, "Bu şarkı için dış servis (Claude) izni kapalı")
+    sync = s.get(LyricsSync, sid)
+    if not sync or not sync.lines:
+        raise HTTPException(409, "Önce şarkının sözlerini senkronlayın")
+    j = _job(s, "akilda_kalan_sozler", "song_id", sid)
+    if j and j.status in queue.ACTIVE:
+        raise HTTPException(409, "Zaten aranıyor")
+    ins = dict(song.insights or {})
+    ins["carpici_hazirlaniyor"] = True
+    ins.pop("carpici_hata", None)
+    song.insights = ins
+    job = queue.enqueue(s, "akilda_kalan_sozler", {"song_id": sid}, created_by=actor(request), max_attempts=2)
+    audit(s, request, "akilda_kalan_sozler", {"sarki_id": sid})
+    return {"is_id": job.id}
+
+
+def _seg_out(g: SongSegment) -> dict:
+    return {"id": g.id, "sarki_id": g.song_id, "baslangic": g.start, "bitis": g.end, "ad": g.name, "tur": g.kind,
+            "sure": round(g.end - g.start, 2), "olusturma": g.created_at.isoformat() if g.created_at else None}
+
+
+@router.get("/sarkilar/{sid}/kesitler")
+def list_segments(sid: int, s: Session = Depends(get_session)) -> list[dict]:
+    _song(s, sid, ready=False)
+    return [_seg_out(g) for g in s.scalars(select(SongSegment).where(SongSegment.song_id == sid).order_by(SongSegment.start))]
+
+
+class SegmentIn(BaseModel):
+    baslangic: float
+    bitis: float
+    ad: str = Field(default="", max_length=160)
+    tur: str = Field(default="elle", max_length=24)
+
+
+@router.post("/sarkilar/{sid}/kesitler")
+def add_segment(sid: int, body: SegmentIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    song = _song(s, sid)
+    _check_len(s, body.baslangic, body.bitis, float(song.duration or 0))
+    kind = body.tur if body.tur in (*segment.KINDS, "elle") else "elle"
+    name = body.ad.strip() or f"{segment.KINDS.get(kind, 'Kesit')} {int(body.baslangic // 60)}:{int(body.baslangic % 60):02d}"
+    g = SongSegment(song_id=sid, start=round(body.baslangic, 2), end=round(body.bitis, 2), name=name, kind=kind,
+                    created_by=actor(request))
+    s.add(g)
+    s.flush()
+    audit(s, request, "kesit_kaydet", {"kesit_id": g.id, "sarki_id": sid})
+    return _seg_out(g)
+
+
+@router.patch("/kesitler/{gid}")
+def patch_segment(gid: int, body: SegmentIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    g = s.get(SongSegment, gid)
+    if g is None:
+        raise HTTPException(404, "Kesit bulunamadı")
+    song = _song(s, g.song_id, ready=False)
+    _check_len(s, body.baslangic, body.bitis, float(song.duration or 0))
+    g.start, g.end = round(body.baslangic, 2), round(body.bitis, 2)
+    if body.ad.strip():
+        g.name = body.ad.strip()
+    audit(s, request, "kesit_duzenle", {"kesit_id": gid})
+    return _seg_out(g)
+
+
+@router.delete("/kesitler/{gid}")
+def delete_segment(gid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    g = s.get(SongSegment, gid)
+    if g is None:
+        raise HTTPException(404, "Kesit bulunamadı")
+    s.delete(g)
+    audit(s, request, "kesit_sil", {"kesit_id": gid})
+    return {"silindi": True}
+
+
+# ---- Proje (taslak): içerik türü, fikirler, ayarlar ----
 
 class CreateIn(BaseModel):
     sarki_id: int
     baslangic: float
     bitis: float
+    icerik_turu: str = "lyrics"
+    kesit_id: int | None = None
 
 
 @router.post("/sarki-videolari")
 def create(body: CreateIn, request: Request, s: Session = Depends(get_session)) -> dict:
-    song = s.get(Song, body.sarki_id)
-    if song is None:
-        raise HTTPException(404, "Şarkı bulunamadı")
-    if song.status != "hazir":
-        raise HTTPException(409, "Şarkı henüz hazırlanmadı")
+    song = _song(s, body.sarki_id)
+    if body.icerik_turu not in project.CONTENT_TYPES:
+        raise HTTPException(422, "Bilinmeyen içerik türü")
     _check_len(s, body.baslangic, body.bitis, float(song.duration or 0))
-    v = SongVideo(song_id=song.id, start=round(body.baslangic, 2), end=round(body.bitis, 2), status="taslak",
-                  chat=[], created_by=actor(request))
+    if body.kesit_id is not None:
+        g = s.get(SongSegment, body.kesit_id)
+        if g is None or g.song_id != song.id:
+            raise HTTPException(404, "Kesit bulunamadı")
+    v = SongVideo(song_id=song.id, start=round(body.baslangic, 2), end=round(body.bitis, 2), status="taslak", chat=[],
+                  content_type=body.icerik_turu, settings={}, selected=[], segment_id=body.kesit_id, created_by=actor(request))
     s.add(v)
     s.flush()
-    audit(s, request, "sarki_videosu_olustur", {"video_id": v.id, "sarki_id": song.id})
+    audit(s, request, "sarki_videosu_olustur", {"video_id": v.id, "sarki_id": song.id, "tur": body.icerik_turu})
+    # Ücretsiz yerel yapay zekâ seçiliyse fikirler hemen istenir (kullanıcının beklemesine gerek kalmaz).
+    if concepts.ai_settings(s)["saglayici"] == "yerel" and bool(_cfg(s).get("fikirleri_otomatik_iste", True)):
+        v.status = "fikir_hazirlaniyor"
+        queue.enqueue(s, "sarki_fikir", {"video_id": v.id}, created_by=actor(request), max_attempts=2)
     return _out(v, song, s)
 
 
@@ -125,7 +283,16 @@ def list_videos(durum: str | None = None, sarki_id: int | None = None, s: Sessio
         stmt = stmt.where(SongVideo.song_id == sarki_id)
     rows = s.execute(stmt.order_by(SongVideo.id.desc()).limit(300)).all()
     counts = dict(s.execute(select(SongVideo.status, func.count()).group_by(SongVideo.status)).all())
-    return {"sayilar": counts, "ogeler": [_out(v, song) for v, song in rows]}
+    per = dict(s.execute(select(ProductionItem.project_id, func.count()).where(ProductionItem.project_id.is_not(None))
+                         .group_by(ProductionItem.project_id)).all())
+    ready = dict(s.execute(select(ProductionItem.project_id, func.count()).where(ProductionItem.status == "hazir")
+                           .group_by(ProductionItem.project_id)).all())
+    out = []
+    for v, song in rows:
+        d = _out(v, song)
+        d["uretim_sayisi"], d["onay_bekleyen"] = int(per.get(v.id, 0)), int(ready.get(v.id, 0))
+        out.append(d)
+    return {"sayilar": counts, "ogeler": out}
 
 
 @router.get("/sarki-videolari/{vid}")
@@ -134,55 +301,123 @@ def get_video(vid: int, s: Session = Depends(get_session)) -> dict:
     return _out(v, s.get(Song, v.song_id), s)
 
 
-class ConceptIn(BaseModel):
-    baslik: str = Field(default="", max_length=200)
-    format_adi: str = Field(default="", max_length=200)
-    kanca_yazisi: str = Field(default="", max_length=120)
-    neden_tutar: str = Field(default="", max_length=2000)
-    gorsel_tarif: str = Field(default="", max_length=2000)
-    arama_kelimeleri: list[str] = Field(default_factory=list, max_length=8)
-    kesme_vurus: int = Field(default=4, ge=1, le=16)
-    stil_adi: str = Field(default="", max_length=120)
+class SettingsIn(BaseModel):
+    gecis: str | None = Field(default=None, pattern="^(yok|2|4|8|16|yz)$")
+    renk_havasi: str | None = Field(default=None, max_length=120)
+    stil_id: int | None = None
+    soz_ayarlari: dict | None = None
+    yazi_kullanimi: str | None = Field(default=None, pattern="^(soz|kanca|kanca_soz|yok)$")
+    kanca_tum_video: bool | None = None
+    kurgu_yogunlugu: str | None = Field(default=None, pattern="^(otomatik|sakin|orta|hizli)$")
 
 
 class PatchIn(BaseModel):
     baslangic: float | None = None
     bitis: float | None = None
-    konsept: ConceptIn | None = None
-    stil_id: int | None = None
+    icerik_turu: str | None = None
+    ayarlar: SettingsIn | None = None
+    secili: list[int] | None = Field(default=None, max_length=10)
 
 
-EDITABLE = ("taslak", "fikir_hazir", "hazir", "hata", "reddedildi")
+BUSY = ("fikir_hazirlaniyor",)
 
 
 @router.patch("/sarki-videolari/{vid}")
 def patch_video(vid: int, body: PatchIn, request: Request, s: Session = Depends(get_session)) -> dict:
     v = _get(s, vid)
-    if v.status not in EDITABLE:
-        raise HTTPException(409, "Şu an bir işlem sürüyor; bitince değiştirin")
     song = s.get(Song, v.song_id)
     fields = body.model_fields_set
+    if ("baslangic" in fields or "bitis" in fields or "icerik_turu" in fields) and v.status in BUSY:
+        raise HTTPException(409, "Yapay zekâ düşünürken kesit ya da tür değiştirilemez")
     if "baslangic" in fields or "bitis" in fields:
         a = body.baslangic if body.baslangic is not None else v.start
         b = body.bitis if body.bitis is not None else v.end
         _check_len(s, a, b, float(song.duration or 0))
         v.start, v.end = round(a, 2), round(b, 2)
-    if body.konsept is not None:
-        c = body.konsept.model_dump()
-        c["arama_kelimeleri"] = [k.strip()[:60] for k in c["arama_kelimeleri"] if k.strip()]
-        v.concept = c
-    if "stil_id" in fields:
-        if body.stil_id is not None:
-            p = s.get(StylePreset, body.stil_id)
-            if p is None or p.kind != "soz":
-                raise HTTPException(422, "Söz stili bulunamadı")
-        v.style_preset_id = body.stil_id
-    audit(s, request, "sarki_videosu_duzenle", {"video_id": vid})
+    if body.icerik_turu is not None:
+        if body.icerik_turu not in project.CONTENT_TYPES:
+            raise HTTPException(422, "Bilinmeyen içerik türü")
+        v.content_type = body.icerik_turu
+    if body.ayarlar is not None:
+        new = dict(v.settings or {})
+        for k, val in body.ayarlar.model_dump(exclude_unset=True).items():
+            if k == "stil_id" and val is not None:
+                p = s.get(StylePreset, val)
+                if p is None or p.kind != "soz":
+                    raise HTTPException(422, "Söz stili bulunamadı")
+            if k == "renk_havasi" and val not in (None, "otomatik"):
+                if s.scalar(select(StylePreset.id).where(StylePreset.kind == "renk", StylePreset.name == val)) is None:
+                    raise HTTPException(422, "Renk havası bulunamadı")
+            if k == "soz_ayarlari" and val is not None:
+                val = {kk: vv for kk, vv in val.items() if kk in project.SOZ_OVERRIDES}
+            new[k] = val
+        v.settings = new
+    if body.secili is not None:
+        n = len(v.ideas or [])
+        v.selected = sorted({i for i in body.secili if 0 <= i < n})
+    audit(s, request, "sarki_videosu_duzenle", {"video_id": vid, "alanlar": sorted(fields)})
     return _out(v, song, s)
+
+
+class IdeaIn(BaseModel):
+    baslik: str = Field(default="", max_length=200)
+    fikir: str = Field(default="", max_length=2000)
+    format_adi: str = Field(default="", max_length=200)
+    atmosfer: str = Field(default="", max_length=2000)
+    sahneler: list[str] = Field(default_factory=list, max_length=10)
+    renk_paleti: str = Field(default="", max_length=500)
+    akis: str = Field(default="", max_length=2000)
+    ilk_saniye: str = Field(default="", max_length=1000)
+    kanca_yazisi: str = Field(default="", max_length=120)
+    stil_adi: str = Field(default="", max_length=120)
+    renk_havasi: str = Field(default="", max_length=120)
+    gecis_olcu: int = Field(default=4, ge=0, le=16)
+    hedef_kitle: str = Field(default="", max_length=500)
+    neden_tutar: str = Field(default="", max_length=2000)
+    arama_kelimeleri: list[str] = Field(default_factory=list, max_length=8)
+
+
+@router.put("/sarki-videolari/{vid}/fikirler/{sira}")
+def edit_idea(vid: int, sira: int, body: IdeaIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Fikri elle düzeltir (yapay zekâ çağrılmaz, ücretsiz)."""
+    v = _get(s, vid)
+    if v.status in BUSY:
+        raise HTTPException(409, "Yapay zekâ düşünürken fikirler değiştirilemez")
+    ideas = [concepts.normalize_idea(x) for x in (v.ideas or [])]
+    if not 0 <= sira < len(ideas):
+        raise HTTPException(404, "Fikir bulunamadı")
+    d = body.model_dump()
+    d["arama_kelimeleri"] = [k.strip()[:60] for k in d["arama_kelimeleri"] if k.strip()]
+    d["sahneler"] = [x.strip() for x in d["sahneler"] if x.strip()]
+    d["gecis_olcu"] = min(concepts.GECIS_OLCU, key=lambda x: abs(x - d["gecis_olcu"]))
+    ideas[sira] = {**ideas[sira], **d}
+    v.ideas = ideas
+    audit(s, request, "sarki_videosu_fikir_duzenle", {"video_id": vid, "sira": sira})
+    return _out(v, s.get(Song, v.song_id), s)
+
+
+@router.post("/sarki-videolari/{vid}/fikirler")
+def add_manual_idea(vid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Kullanıcının kendi yazacağı boş bir fikir ekler ve seçer."""
+    v = _get(s, vid)
+    if v.status in BUSY:
+        raise HTTPException(409, "Yapay zekâ düşünürken fikir eklenemez")
+    first = s.scalar(select(StylePreset.name).where(StylePreset.kind == "soz").order_by(StylePreset.id)) or ""
+    ideas = [concepts.normalize_idea(x) for x in (v.ideas or [])]
+    if len(ideas) >= 10:
+        raise HTTPException(409, "En fazla 10 fikir olabilir")
+    ideas.append(concepts.normalize_idea({"baslik": "Kendi fikrim", "stil_adi": first}))
+    v.ideas = ideas
+    v.selected = sorted({*(v.selected or []), len(ideas) - 1})
+    if v.status == "taslak":
+        v.status = "fikir_hazir"
+    audit(s, request, "sarki_videosu_fikir_ekle", {"video_id": vid})
+    return _out(v, s.get(Song, v.song_id), s)
 
 
 class AskIn(BaseModel):
     mesaj: str = Field(default="", max_length=2000)
+    sira: int | None = Field(default=None, ge=0, le=20)   # verilirse yalnızca o fikir yenilenir/düzeltilir
 
 
 @router.post("/sarki-videolari/{vid}/fikir")
@@ -192,16 +427,20 @@ def ask_ideas(vid: int, body: AskIn, request: Request, s: Session = Depends(get_
     song = s.get(Song, v.song_id)
     if concepts.ai_settings(s)["saglayici"] == "claude" and (not song.external_ai_allowed or song.is_unreleased):
         raise HTTPException(409, "Bu şarkı için dış servis (Claude) izni kapalı; Ayarlar'dan yerel yapay zekâyı seçebilirsiniz")
-    if v.status not in ("taslak", "fikir_hazir", "hazir", "hata", "reddedildi"):
-        raise HTTPException(409, "Şu an bir işlem sürüyor")
-    j = _job(s, "sarki_fikir", vid)
+    if v.status in BUSY:
+        raise HTTPException(409, "Yapay zekâ zaten düşünüyor")
+    j = _job(s, "sarki_fikir", "video_id", vid)
     if j and j.status in queue.ACTIVE:
         raise HTTPException(409, "Yapay zekâ zaten düşünüyor")
+    if body.sira is not None and body.sira >= len(v.ideas or []):
+        raise HTTPException(404, "Fikir bulunamadı")
     if body.mesaj.strip():
-        v.chat = [*list(v.chat or []), {"rol": "kullanici", "metin": body.mesaj.strip(), "zaman": datetime.now(timezone.utc).isoformat()}]
+        v.chat = [*list(v.chat or []), {"rol": "kullanici", "metin": body.mesaj.strip(), "sira": body.sira,
+                                        "zaman": datetime.now(timezone.utc).isoformat()}]
     v.status, v.error = "fikir_hazirlaniyor", None
-    job = queue.enqueue(s, "sarki_fikir", {"video_id": vid}, created_by=actor(request), max_attempts=2)
-    audit(s, request, "sarki_videosu_fikir", {"video_id": vid})
+    payload = {"video_id": vid} if body.sira is None else {"video_id": vid, "sira": body.sira}
+    job = queue.enqueue(s, "sarki_fikir", payload, created_by=actor(request), max_attempts=2)
+    audit(s, request, "sarki_videosu_fikir", {"video_id": vid, "sira": body.sira})
     return {"is_id": job.id}
 
 
@@ -211,65 +450,61 @@ class PickIn(BaseModel):
 
 @router.post("/sarki-videolari/{vid}/fikir-sec")
 def pick_idea(vid: int, body: PickIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Eski uyumluluk: tek fikri seçer (yeni ekran PATCH secili kullanır)."""
     v = _get(s, vid)
-    ideas = v.ideas or []
-    if body.sira >= len(ideas):
+    if body.sira >= len(v.ideas or []):
         raise HTTPException(404, "Fikir bulunamadı")
-    if v.status not in EDITABLE:
-        raise HTTPException(409, "Şu an bir işlem sürüyor")
-    c = dict(ideas[body.sira])
-    v.concept = c
-    p = s.scalar(select(StylePreset).where(StylePreset.kind == "soz", StylePreset.name == c.get("stil_adi")))
-    v.style_preset_id = p.id if p else v.style_preset_id
-    if v.status == "taslak":
-        v.status = "fikir_hazir"
+    v.selected = sorted({*(v.selected or []), body.sira})
     audit(s, request, "sarki_videosu_fikir_sec", {"video_id": vid, "sira": body.sira})
     return _out(v, s.get(Song, v.song_id), s)
 
 
 class ProduceIn(BaseModel):
-    yeni_goruntu: bool = False
+    adetler: dict[str, int] | None = None     # {"<fikir sırası>": adet}; verilmezse seçili her fikirden 1
+    arac: str = Field(default="telifsiz", pattern="^(telifsiz)$")
 
 
 @router.post("/sarki-videolari/{vid}/uret")
 def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Seçili fikirlerin her biri için (istenen adet kadar) ayrı video üretimi başlatır. Telifsiz görüntülerle üretim ücretsizdir."""
     v = _get(s, vid)
-    if not v.concept:
-        raise HTTPException(409, "Önce bir fikir seçin ya da yazın")
-    if not (v.concept.get("arama_kelimeleri") or []):
-        raise HTTPException(422, "Fikirde en az bir görüntü arama kelimesi olmalı")
-    if v.status not in EDITABLE:
-        raise HTTPException(409, "Şu an bir işlem sürüyor")
-    v.status, v.error = "uretiliyor", None
-    job = queue.enqueue(s, "sarki_videosu_uret", {"video_id": vid, "yeni_goruntu": body.yeni_goruntu}, created_by=actor(request))
-    audit(s, request, "sarki_videosu_uret", {"video_id": vid})
-    return {"is_id": job.id}
-
-
-class DecisionIn(BaseModel):
-    karar: str = Field(pattern="^(onayla|reddet|geri_al)$")
-    not_: str | None = Field(default=None, alias="not", max_length=1000)
-
-
-@router.post("/sarki-videolari/{vid}/karar")
-def decide(vid: int, body: DecisionIn, request: Request, s: Session = Depends(get_session)) -> dict:
-    v = _get(s, vid)
-    if v.status not in ("hazir", "onaylandi", "reddedildi") or not v.output_path:
-        raise HTTPException(409, "Video henüz hazır değil")
-    v.status = DECISIONS[body.karar]
-    v.decision_note = body.not_
-    v.decided_by, v.decided_at = (actor(request), datetime.now(timezone.utc)) if body.karar != "geri_al" else (None, None)
-    audit(s, request, f"sarki_videosu_{body.karar}", {"video_id": vid, "not": body.not_})
-    return {"durum": v.status}
+    if v.status in BUSY:
+        raise HTTPException(409, "Yapay zekâ düşünürken üretim başlatılamaz")
+    ideas = [concepts.normalize_idea(x) for x in (v.ideas or [])]
+    sel = [i for i in (v.selected or []) if i < len(ideas)]
+    if not sel:
+        raise HTTPException(409, "Önce en az bir fikir seçin")
+    cfg = _cfg(s)
+    cap = int(cfg.get("fikir_basina_azami_adet", 10))
+    counts = {i: max(0, min(cap, int((body.adetler or {}).get(str(i), 1)))) for i in sel}
+    if sum(counts.values()) == 0:
+        raise HTTPException(422, "Üretilecek video adedi 0")
+    for i in sel:
+        if counts[i] and not ideas[i].get("arama_kelimeleri"):
+            raise HTTPException(422, f"{i + 1}. fikirde en az bir görüntü arama kelimesi olmalı")
+    settings = project.merged(v.content_type or "lyrics", v.settings, cfg)
+    created = []
+    for i in sel:
+        for _ in range(counts[i]):
+            it = ProductionItem(project_id=v.id, song_id=v.song_id, start=v.start, end=v.end, content_type=v.content_type or "lyrics",
+                                engine=body.arac, idea_index=i, idea=ideas[i], settings=settings, status="sirada",
+                                created_by=actor(request))
+            s.add(it)
+            s.flush()
+            queue.enqueue(s, "uretim_ogesi", {"item_id": it.id}, created_by=actor(request))
+            created.append(it.id)
+    audit(s, request, "sarki_videosu_uret", {"video_id": vid, "adet": len(created)})
+    return {"uretimler": created, "toplam": len(created), "tahmini_maliyet_usd": 0.0}
 
 
 @router.delete("/sarki-videolari/{vid}")
 def delete_video(vid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Taslağı siler. Üretilmiş videolar silinmez (Onay Merkezi'nde kalır)."""
     v = _get(s, vid)
-    if v.status in ("fikir_hazirlaniyor", "uretiliyor"):
+    if v.status in BUSY:
         raise HTTPException(409, "Şu an bir işlem sürüyor")
     for p in (v.output_path, v.thumb_path):
-        if p:
+        if p and not s.scalar(select(ProductionItem.id).where(ProductionItem.output_path == p)):
             Path(p).unlink(missing_ok=True)
     s.delete(v)
     audit(s, request, "sarki_videosu_sil", {"video_id": vid})
@@ -282,16 +517,119 @@ def _file(path: str | None, media_type: str, download_name: str | None = None) -
     return FileResponse(path, media_type=media_type, filename=download_name, headers={"Cache-Control": "private, max-age=60"})
 
 
-@router.get("/sarki-videolari/{vid}/video")
-def video_file(vid: int, indir: bool = False, s: Session = Depends(get_session)) -> FileResponse:
-    v = _get(s, vid)
-    return _file(v.output_path, "video/mp4", f"sefo_sarki_video_{vid}.mp4" if indir else None)
+# ---- Üretimler (her biri tek video) ----
+
+def _item(s: Session, iid: int) -> ProductionItem:
+    it = s.get(ProductionItem, iid)
+    if it is None:
+        raise HTTPException(404, "Üretim bulunamadı")
+    return it
 
 
-@router.get("/sarki-videolari/{vid}/kucuk-resim")
-def video_thumb(vid: int, s: Session = Depends(get_session)) -> FileResponse:
-    v = _get(s, vid)
-    return _file(v.thumb_path, "image/jpeg")
+@router.get("/uretimler")
+def list_items(durum: str | None = None, sarki_id: int | None = None, proje_id: int | None = None, arac: str | None = None,
+               icerik_turu: str | None = None, limit: int = 200, s: Session = Depends(get_session)) -> dict:
+    stmt = select(ProductionItem, Song.title).join(Song, Song.id == ProductionItem.song_id)
+    if durum:
+        stmt = stmt.where(ProductionItem.status.in_(durum.split(",")))
+    if sarki_id:
+        stmt = stmt.where(ProductionItem.song_id == sarki_id)
+    if proje_id:
+        stmt = stmt.where(ProductionItem.project_id == proje_id)
+    if arac:
+        stmt = stmt.where(ProductionItem.engine == arac)
+    if icerik_turu:
+        stmt = stmt.where(ProductionItem.content_type == icerik_turu)
+    rows = s.execute(stmt.order_by(ProductionItem.id.desc()).limit(max(1, min(500, limit)))).all()
+    counts = dict(s.execute(select(ProductionItem.status, func.count()).group_by(ProductionItem.status)).all())
+    active = {it.id for it, _ in rows if it.status in ("sirada", "uretiliyor")}
+    return {"sayilar": counts,
+            "ogeler": [_item_out(it, title, _job(s, "uretim_ogesi", "item_id", it.id) if it.id in active else None) for it, title in rows]}
+
+
+@router.get("/uretimler/{iid}")
+def get_item(iid: int, s: Session = Depends(get_session)) -> dict:
+    it = _item(s, iid)
+    song = s.get(Song, it.song_id)
+    return _item_out(it, song.title if song else None, _job(s, "uretim_ogesi", "item_id", iid))
+
+
+class DecisionIn(BaseModel):
+    karar: str = Field(pattern="^(onayla|reddet|geri_al)$")
+    not_: str | None = Field(default=None, alias="not", max_length=1000)
+
+
+@router.post("/uretimler/{iid}/karar")
+def decide_item(iid: int, body: DecisionIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    it = _item(s, iid)
+    if it.status not in ("hazir", "onaylandi", "reddedildi") or not it.output_path:
+        raise HTTPException(409, "Video henüz hazır değil")
+    it.status = DECISIONS[body.karar]
+    it.decision_note = body.not_
+    it.decided_by, it.decided_at = (actor(request), datetime.now(timezone.utc)) if body.karar != "geri_al" else (None, None)
+    audit(s, request, f"uretim_{body.karar}", {"uretim_id": iid, "not": body.not_})
+    return {"durum": it.status}
+
+
+@router.post("/uretimler/{iid}/iptal")
+def cancel_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    it = _item(s, iid)
+    if it.status not in ("sirada", "uretiliyor"):
+        raise HTTPException(409, "Yalnızca sırada ya da üretilmekte olan videolar iptal edilebilir")
+    j = _job(s, "uretim_ogesi", "item_id", iid)
+    if j and j.status in queue.ACTIVE:
+        queue.request_cancel(s, j)
+    it.status, it.finished_at = "iptal", datetime.now(timezone.utc)
+    audit(s, request, "uretim_iptal", {"uretim_id": iid})
+    return {"durum": it.status}
+
+
+@router.post("/uretimler/{iid}/tekrar")
+def retry_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    """Başarısız ya da iptal edilen videoyu yeniden üretir; bitmiş (ör. reddedilmiş) videodan aynı fikirle yeni bir varyasyon üretir."""
+    it = _item(s, iid)
+    if it.status in ("sirada", "uretiliyor"):
+        raise HTTPException(409, "Bu video zaten sırada")
+    j = _job(s, "uretim_ogesi", "item_id", iid)
+    if j and j.status in queue.ACTIVE:
+        raise HTTPException(409, "Bu video zaten sırada")
+    if it.status in ("hata", "iptal"):
+        it.status, it.error, it.started_at, it.finished_at = "sirada", None, None, None
+        queue.enqueue(s, "uretim_ogesi", {"item_id": iid}, created_by=actor(request))
+        audit(s, request, "uretim_tekrar", {"uretim_id": iid})
+        return {"uretim_id": iid}
+    new = ProductionItem(project_id=it.project_id, song_id=it.song_id, start=it.start, end=it.end, content_type=it.content_type,
+                         engine=it.engine, model=it.model, idea_index=it.idea_index, idea=it.idea, settings=it.settings,
+                         status="sirada", created_by=actor(request))
+    s.add(new)
+    s.flush()
+    queue.enqueue(s, "uretim_ogesi", {"item_id": new.id}, created_by=actor(request))
+    audit(s, request, "uretim_varyasyon", {"uretim_id": iid, "yeni_id": new.id})
+    return {"uretim_id": new.id}
+
+
+@router.delete("/uretimler/{iid}")
+def delete_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+    it = _item(s, iid)
+    if it.status in ("sirada", "uretiliyor"):
+        raise HTTPException(409, "Önce iptal edin")
+    for p in (it.output_path, it.thumb_path):
+        if p:
+            Path(p).unlink(missing_ok=True)
+    s.delete(it)
+    audit(s, request, "uretim_sil", {"uretim_id": iid})
+    return {"silindi": True}
+
+
+@router.get("/uretimler/{iid}/video")
+def item_video(iid: int, indir: bool = False, s: Session = Depends(get_session)) -> FileResponse:
+    it = _item(s, iid)
+    return _file(it.output_path, "video/mp4", f"sefo_video_{iid}.mp4" if indir else None)
+
+
+@router.get("/uretimler/{iid}/kucuk-resim")
+def item_thumb(iid: int, s: Session = Depends(get_session)) -> FileResponse:
+    return _file(_item(s, iid).thumb_path, "image/jpeg")
 
 
 # ---- Söz stilleri ----
