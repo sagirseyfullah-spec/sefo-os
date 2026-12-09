@@ -9,8 +9,15 @@ import { planText, retryItem, type Item } from "@/lib/songVideo";
 
 type Clip = { id: number; medya_id: number; baslangic: number; bitis: number; sure: number; nedenler: string[]; durum: string;
               not: string | null; karar_veren: string | null; kaynak_dosya: string | null; sehir: string | null;
-              tarih_konser: string | null; drive_yolu: string | null };
+              tarih_konser: string | null; drive_yolu: string | null;
+              kategori: string | null; kategori_adi: string | null; kategori_kaynak: string | null; kategori_neden: string | null;
+              kadraj: string | null; kadraj_neden: string | null; video_turu_adi: string | null;
+              gorsel: { puan?: number; neden?: string; saglayici?: string; hata?: string } | null };
 type Res = { sayilar: Record<string, number>; ogeler: Clip[] };
+
+const CATS: [string, string][] = [["PERFORMANCE", "Performans"], ["CROWD", "Seyirci"], ["SHOW", "Şov / ışık"],
+  ["EMOTIONAL", "Duygusal"], ["INTERACTION", "Etkileşim"], ["VIRAL", "Viral an"]];
+const FRAME: Record<string, string> = { takip: "kadraj hareketi takip ediyor", sigdir: "bulanık arka planla sığdırıldı", orta: "ortadan kırpıldı" };
 
 const TABS: [string, string][] = [["hazir", "Bekleyen"], ["onaylandi", "Onaylanan"], ["reddedildi", "Reddedilen"]];
 const SONG_TABS: [string, string][] = [...TABS, ["elendi", "Elenenler"]];
@@ -19,6 +26,7 @@ const showsLyrics = (v: Item) => ["soz", "kanca_soz"].includes(String(v.ayarlar.
 function Card({ k, onDone }: { k: Clip; onDone: () => void }) {
   const [note, setNote] = useState(k.not ?? "");
   const [err, setErr] = useState("");
+  const [cat, setCat] = useState(k.kategori ?? "");
   const decide = async (karar: string) => {
     try { await api(`/kesitler/${k.id}/karar`, { method: "POST", json: { karar, not: note || null } }); onDone(); }
     catch (e) { setErr((e as Error).message); }
@@ -30,6 +38,18 @@ function Card({ k, onDone }: { k: Clip; onDone: () => void }) {
         style={{ width: "100%", maxHeight: "72vh", aspectRatio: "9 / 16", background: "#000", borderRadius: 10, display: "block" }} />
       <div className="small" style={{ marginTop: 8 }}>{where} <span className="muted">· {fmtDur(k.baslangic)}–{fmtDur(k.bitis)} · {Math.round(k.sure)} sn</span></div>
       <div className="muted small">{k.nedenler.join(" · ")}</div>
+      <div className="row small" style={{ marginTop: 6, gap: 6, alignItems: "center" }}>
+        <select className="input" style={{ width: "auto", padding: "4px 8px" }} value={cat} aria-label="Kategori"
+          onChange={async (e) => { const v = e.target.value; setCat(v);
+            try { await api(`/kesitler/${k.id}/kategori`, { method: "POST", json: { kategori: v } }); } catch (x) { setErr((x as Error).message); } }}>
+          {!cat && <option value="">Kategori yok</option>}
+          {CATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <span className="muted">{k.kategori_kaynak === "elle" && cat === k.kategori ? "elle seçildi" : cat === k.kategori && k.kategori_neden ? `tahmin: ${k.kategori_neden}` : ""}</span>
+      </div>
+      <div className="muted small">{[k.video_turu_adi && `Video türü: ${k.video_turu_adi}`, k.kadraj && k.kadraj !== "orta" && FRAME[k.kadraj],
+        k.gorsel?.puan ? `Görsel puan ${k.gorsel.puan}/10 (${k.gorsel.saglayici === "claude" ? "Claude" : "yerel model"}): ${k.gorsel.neden}` : k.gorsel?.hata ? `Görsel puan yok: ${k.gorsel.hata}` : ""]
+        .filter(Boolean).join(" · ")}</div>
       {k.durum !== "hazir" && <div className="small" style={{ marginTop: 4 }}>{k.durum === "onaylandi" ? "Onaylandı" : "Reddedildi"}{k.karar_veren ? ` · ${k.karar_veren}` : ""}{k.not ? ` · “${k.not}”` : ""}</div>}
       {k.durum === "hazir" && (
         <input className="input" style={{ marginTop: 8 }} placeholder="Not (isteğe bağlı: neden beğendiniz / beğenmediniz)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -222,7 +242,8 @@ function Songs() {
 
 function Clips() {
   const [tab, setTab] = useState("hazir");
-  const res = usePoll(useCallback(() => api<Res>(`/kesitler?durum=${tab}`), [tab]), 10000);
+  const [cat, setCat] = useState("");
+  const res = usePoll(useCallback(() => api<Res>(`/kesitler?durum=${tab}${cat ? `&kategori=${cat}` : ""}`), [tab, cat]), 10000);
   const n = res.data?.sayilar ?? {};
   return (
     <>
@@ -231,6 +252,10 @@ function Clips() {
         {TABS.map(([k, label]) => (
           <button key={k} className={`btn ${tab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{label} ({n[k] ?? 0})</button>
         ))}
+        <select className="input" style={{ width: "auto" }} value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Kategori süzgeci">
+          <option value="">Tüm kategoriler</option>
+          {CATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
       </div>
       {(n.hazirlaniyor ?? 0) > 0 && <p className="muted small">{n.hazirlaniyor} kesit hazırlanıyor…</p>}
       {res.error && <div className="err">{res.error}</div>}

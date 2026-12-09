@@ -71,14 +71,16 @@ def ensure_model(model: str, progress: Progress, session: requests.Session | Non
 
 
 def chat(model: str, system: str, user: str, schema: type[BaseModel], progress: Progress, *, temperature: float = 0.8,
-         timeout_s: float = 900, session: requests.Session | None = None) -> tuple[BaseModel, int, int]:
+         timeout_s: float = 900, session: requests.Session | None = None,
+         images: list[str] | None = None) -> tuple[BaseModel, int, int]:
     """Yanıtı istenen kalıpta (JSON şeması) üretir. (çıktı, giriş token, çıkış token) döner."""
     s = session or requests.Session()
     ensure_model(model, progress, s)
     body = {
         "model": model, "stream": True, "think": False,
         "messages": [{"role": "system", "content": system},
-                     {"role": "user", "content": user + "\n\nAnswer ONLY with JSON matching the schema."}],
+                     {"role": "user", "content": user + "\n\nAnswer ONLY with JSON matching the schema.",
+                      **({"images": images} if images else {})}],   # görsel anlayan modeller (ör. gemma3) için base64 kareler
         "format": inline_schema(schema.model_json_schema()),
         "options": {"temperature": float(temperature), "num_ctx": 8192},
         "keep_alive": "10m",

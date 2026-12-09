@@ -50,8 +50,10 @@ def small_render():
     with session_scope() as s:  # testte hız için küçük çıktı (ayarlardan değiştirilebilir olduğunu da gösterir)
         s.execute(text("""UPDATE app_settings SET value = CASE key
             WHEN 'render.genislik' THEN '270'::jsonb WHEN 'render.yukseklik' THEN '480'::jsonb
-            WHEN 'kesit.video_basina_azami' THEN '2'::jsonb END
-            WHERE key IN ('render.genislik','render.yukseklik','kesit.video_basina_azami')"""))
+            WHEN 'kesit.video_basina_azami' THEN '2'::jsonb WHEN 'kesit.otomatik_sayi' THEN 'false'::jsonb
+            WHEN 'kesit.tur_diger_en_kisa' THEN '30'::jsonb END
+            WHERE key IN ('render.genislik','render.yukseklik','kesit.video_basina_azami','kesit.otomatik_sayi',
+                          'kesit.tur_diger_en_kisa')"""))
 
 
 def test_finds_crowd_moment_and_renders(c, tmp_path, small_render):  # noqa: F811

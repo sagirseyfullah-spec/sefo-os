@@ -9,10 +9,13 @@ type Detail = {
   id: number; dosya_adi: string; durum: string; sure: number | null; genislik: number | null; yukseklik: number | null;
   fps: number | null; yon: string | null; ses_var: boolean | null; boyut: number; sehir: string | null; mekan: string | null;
   tarih_konser: string | null; sarki_id: number | null; sarki_kaynak: string | null; not: string | null; yukleyen: string | null; drive_yolu: string | null;
+  video_turu: string | null; video_turu_adi: string | null; video_turu_kaynak: string | null; video_turu_neden: string | null;
   onizleme: boolean; codec: string | null; tarih: string | null;
   is: { durum: string; ilerleme: number; mesaj: string | null; hata: string | null } | null;
 };
 type Song = { id: number; baslik: string };
+const TYPES: [string, string][] = [["tek_sarki", "Tek şarkı performansı"], ["seyirci", "Seyirci etkileşimi"],
+  ["inme", "Sahneden inme / seyircinin arasında"], ["uzun_kayit", "Uzun konser kaydı"], ["diger", "Diğer"]];
 
 export default function MediaDetail() {
   const { id } = useParams<{ id: string }>();
@@ -78,6 +81,19 @@ export default function MediaDetail() {
         <div className="card row" style={{ justifyContent: "space-between" }}>
           <span className="small">Bu videodan kısa kesitler <a href="/onay-merkezi" style={{ textDecoration: "underline" }}>Onay Merkezi</a>'nde.</span>
           <button className="btn" onClick={async () => { try { await api(`/medya/${id}/kesit-cikar`, { method: "POST" }); alert("Kesitler yeniden çıkarılıyor; onay/red verdikleriniz korunur."); } catch (e) { alert((e as Error).message); } }}>Kesitleri yeniden çıkar</button>
+        </div>
+      )}
+      {d.durum === "hazir" && (
+        <div className="card">
+          <div className="field"><label>Video türü (kesit sayısı ve süresi buna göre belirlenir)</label>
+            <select className="input" value={d.video_turu_kaynak === "elle" ? d.video_turu ?? "" : "otomatik"}
+              onChange={async (e) => { try { await api(`/medya/${id}`, { method: "PUT", json: { video_turu: e.target.value } }); await load(false);
+                setMsg("Video türü kaydedildi. Kesitleri yeniden çıkarınca uygulanır."); setTimeout(() => setMsg(""), 4000); } catch (x) { setMsg((x as Error).message); } }}>
+              <option value="otomatik">Otomatik{d.video_turu_kaynak !== "elle" && d.video_turu_adi ? ` (tahmin: ${d.video_turu_adi})` : ""}</option>
+              {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select></div>
+          {d.video_turu_kaynak === "oto" && d.video_turu_neden && <div className="muted small">Tahmin nedeni: {d.video_turu_neden}</div>}
+          {!d.video_turu && <div className="muted small">Tür, kesitler çıkarılırken otomatik tahmin edilir.</div>}
         </div>
       )}
       {d.durum === "kopya" && <div className="card small muted">{d.not ?? "Bu video arşivde zaten var."}</div>}

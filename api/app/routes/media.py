@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from .. import concert
 from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
@@ -27,6 +28,8 @@ def _out(m: MediaFile, song_titles: dict[int, str] | None = None) -> dict:
         "sarki_id": m.song_id, "sarki": (song_titles or {}).get(m.song_id) if m.song_id else None,
         "sarki_kaynak": m.song_source, "not": m.notes, "yukleyen": m.created_by,
         "drive_yolu": m.drive_path, "kucuk_resim": bool(m.thumb_path), "onizleme": bool(m.proxy_path),
+        "video_turu": m.video_type, "video_turu_adi": concert.TYPES.get(m.video_type or ""),
+        "video_turu_kaynak": m.video_type_source, "video_turu_neden": (m.video_type_info or {}).get("neden"),
         "tarih": m.created_at.isoformat() if m.created_at else None,
     }
 
@@ -81,6 +84,7 @@ class MediaUpdate(BaseModel):
     tarih_konser: str | None = None
     sarki_id: int | None = None
     not_: str | None = Field(default=None, alias="not", max_length=2000)
+    video_turu: str | None = Field(default=None, pattern="^(tek_sarki|seyirci|inme|uzun_kayit|diger|otomatik)$")
 
     @field_validator("tarih_konser")
     @classmethod
@@ -106,6 +110,12 @@ def update(mid: int, body: MediaUpdate, request: Request, s: Session = Depends(g
         m.song_id, m.song_source, m.song_confidence = data["sarki_id"], ("elle" if data["sarki_id"] else None), None
     if "not_" in data:
         m.notes = (data["not_"] or "").strip() or None
+    if "video_turu" in data:
+        if data["video_turu"] in (None, "otomatik"):   # otomatiğe dön: bir sonraki kesit çıkarmada yeniden tahmin edilir
+            m.video_type_source = None
+        else:
+            m.video_type, m.video_type_source = data["video_turu"], "elle"
+            m.video_type_info = {"tur": data["video_turu"], "neden": "Elle seçildi"}
     audit(s, request, "video_duzenlendi", {"medya_id": mid, "degisiklik": {k: v for k, v in data.items()}})
     return _out(m, _titles(s))
 

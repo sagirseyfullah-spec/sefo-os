@@ -124,7 +124,7 @@ def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=key, max_retries=3, timeout=300)
 
 
-def call_claude(model: str, effort: str, system: str, user: str, schema: type[BaseModel]):
+def call_claude(model: str, effort: str | None, system: str, user: str, schema: type[BaseModel], images: list[str] | None = None):
     """Tek çağrı; (ayrıştırılmış çıktı, giriş token, çıkış token, gerçekte yanıtlayan model) döner."""
     client = _client()
     try:
@@ -133,8 +133,10 @@ def call_claude(model: str, effort: str, system: str, user: str, schema: type[Ba
             extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
         resp = client.beta.messages.parse(
             model=model, max_tokens=16000, system=system,
-            messages=[{"role": "user", "content": user}],
-            output_config={"effort": effort}, output_format=schema, **extra,
+            messages=[{"role": "user", "content": [
+                *({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in images or []),
+                {"type": "text", "text": user}] if images else user}],
+            output_format=schema, **({"output_config": {"effort": effort}} if effort else {}), **extra,
         )
     except anthropic.AuthenticationError as e:
         raise PermanentError("Claude anahtarı geçersiz") from e

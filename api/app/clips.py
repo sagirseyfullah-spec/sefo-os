@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from sqlalchemy import select
 
-from . import settings_store, storage
+from . import concert, settings_store, storage
 from .config import env
 from .db import session_scope
 from .jobs.handlers import Context, PermanentError, handler
@@ -84,15 +84,17 @@ class Window:
 
 
 def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duration: float, min_len: float, max_len: float,
-                 count: int, hook: float, taken: list[tuple[float, float]] | None = None) -> list[Window]:
+                 count: int, hook: float, taken: list[tuple[float, float]] | None = None, threshold: float = 0.75,
+                 whole_below: float | None = None) -> list[Window]:
     """En güçlü, birbirine binmeyen kesitleri seçer. Güçlü an ilk 'hook' saniyede olmalı (kanca)."""
     taken = list(taken or [])
     total_w = sum(weights.values()) or 1
     score = sum(weights[k] / total_w * feat[k] for k in FEATURES)
     n = len(score)
-    if duration < 10:
+    whole_below = min_len if whole_below is None else max(whole_below, min_len)
+    if duration < min(10.0, min_len):
         return []
-    if duration < min_len:
+    if duration < whole_below:
         return [Window(0.0, round(duration, 2), float(score.mean()), ["Videonun tamamı (kısa video)"])]
     hook_n = max(1, int(round(hook)))
     min_n, max_n = int(min_len), int(max_len)
@@ -114,7 +116,7 @@ def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duratio
     best = cands[0][0] if cands else 0
     chosen: list[Window] = []
     for val, s, L, brk in cands:
-        if len(chosen) >= count or val < 0.75 * best:
+        if len(chosen) >= count or val < threshold * best:
             break
         a, b = float(s), float(min(s + L, duration))
         if any(a < tb and b > ta for ta, tb in taken):
@@ -129,12 +131,13 @@ def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duratio
     return sorted(chosen, key=lambda w: w.start)
 
 
-def render(src: Path, out: Path, start: float, end: float, has_audio: bool, rc: dict, ctx: Context, p0: float, span: float) -> None:
-    """Dikey MP4 (varsayılan 1080x1920). Yatay kaynak ortadan kırpılır. Ses: kaynağın kendi sesi, seviye ayarlı."""
+def render(src: Path, out: Path, start: float, end: float, has_audio: bool, rc: dict, ctx: Context, p0: float, span: float,
+           frame: dict | None = None) -> None:
+    """Dikey MP4 (varsayılan 1080x1920). Yatay kaynak kadraj planına göre kırpılır/sığdırılır. Ses: kendi sesi, seviye ayarlı."""
     length = end - start
     w, h, fps = int(rc.get("genislik", 1080)), int(rc.get("yukseklik", 1920)), int(rc.get("fps", 30))
     crf, lufs = int(rc.get("video_kalite_crf", 18)), float(rc.get("ses_hedef_lufs", -14))
-    vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps},format=yuv420p"
+    vf = concert.video_filter(frame or {"mod": "orta"}, w, h, fps)
     args = ["-ss", f"{start:.3f}", "-i", str(src), "-t", f"{length:.3f}", "-map", "0:v:0", "-vf", vf,
             "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-profile:v", "high", "-movflags", "+faststart"]
     if has_audio:
@@ -179,6 +182,7 @@ def extract(ctx: Context) -> dict:
         if m.status != "hazir" or not m.proxy_path or not Path(m.proxy_path).exists():
             raise PermanentError("Video henüz hazırlanmadı")
         proxy, duration, has_audio = Path(m.proxy_path), float(m.duration or 0), bool(m.has_audio)
+        src_w, src_h = int(m.width or 0), int(m.height or 0)
         src_info = (m.source, m.original_path, m.source_ref, m.original_filename)
         cfg = settings_store.get_section(s, "kesit")
         render_cfg = settings_store.get_section(s, "render")
@@ -193,17 +197,32 @@ def extract(ctx: Context) -> dict:
 
     ctx.progress(3, "Video analiz ediliyor (ses, hareket, ışık)")
     feat = features(proxy, duration, has_audio)
+    with session_scope() as s:
+        m = s.get(MediaFile, mid)
+        if m.video_type_source != "elle" or m.video_type not in concert.TYPES:
+            info = concert.detect_type(m.original_filename, m.drive_path, duration, m.song_id is not None, feat, cfg)
+            m.video_type, m.video_type_source, m.video_type_info = info["tur"], "oto", info
+        vtype = m.video_type
+    count, min_len = concert.type_limits(vtype, duration, cfg)
+    max_len = max(min_len, float(cfg.get("en_uzun_saniye", 60)))
     weights = {"ses": float(cfg.get("agirlik_ses", 0.45)), "hareket": float(cfg.get("agirlik_hareket", 0.25)),
                "isik": float(cfg.get("agirlik_isik", 0.2)), "ritim": float(cfg.get("agirlik_ritim", 0.1))}
-    wins = pick_windows(feat, weights, duration, float(cfg.get("en_kisa_saniye", 30)), float(cfg.get("en_uzun_saniye", 60)),
-                        int(cfg.get("video_basina_azami", 3)), float(cfg.get("kanca_saniye", 4)), kept)
-    if not wins:
-        return {"kesit": 0, "neden": "Video çok kısa ya da uygun yeni an bulunamadı"}
+    hook = float(cfg.get("kanca_saniye", 4))
+    diverse = bool(cfg.get("cesitli_kategori", True))
+    cands = pick_windows(feat, weights, duration, min_len, max_len, count * 2 if diverse else count, hook, kept,
+                         threshold=float(cfg.get("kalite_esigi", 0.75)), whole_below=float(cfg.get("en_kisa_saniye", 30)))
+    if not cands:
+        return {"kesit": 0, "tur": vtype, "neden": "Video çok kısa ya da uygun yeni an bulunamadı"}
+    cats = [concert.categorize(feat, w.start, w.end, hook) for w in cands]
+    idx = concert.diversify(cands, [c["kategori"] for c in cats], count) if diverse else list(range(min(count, len(cands))))
+    wins = [cands[i] for i in sorted(idx, key=lambda i: cands[i].start)]
+    cats = [cats[i] for i in sorted(idx, key=lambda i: cands[i].start)]
 
     with session_scope() as s:
         ids = []
-        for w in wins:
-            c = Clip(media_id=mid, start=w.start, end=w.end, score=w.score, reasons=w.reasons, status="hazirlaniyor")
+        for w, cat in zip(wins, cats):
+            c = Clip(media_id=mid, start=w.start, end=w.end, score=w.score, reasons=w.reasons, status="hazirlaniyor",
+                     category=cat["kategori"], category_info={**cat, "kaynak": "oto"})
             s.add(c)
             s.flush()
             ids.append(c.id)
@@ -213,7 +232,9 @@ def extract(ctx: Context) -> dict:
         span = 75 / len(ids)
         for i, (cid, w) in enumerate(zip(ids, wins)):
             out = storage.clip_output(cid)
-            render(src, out, w.start, w.end, has_audio, render_cfg, ctx, 22 + i * span, span)
+            frame = concert.crop_plan(proxy, w.start, w.end, src_w, src_h, int(render_cfg.get("genislik", 1080)),
+                                      int(render_cfg.get("yukseklik", 1920)), cfg)
+            render(src, out, w.start, w.end, has_audio, render_cfg, ctx, 22 + i * span, span, frame)
             th = storage.clip_thumb(cid)
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", str(out), "-frames:v", "1", "-vf", "scale=-2:640",
                             "-q:v", "4", str(th)], check=True, capture_output=True)
@@ -221,7 +242,12 @@ def extract(ctx: Context) -> dict:
                 c = s.get(Clip, cid)
                 c.output_path, c.thumb_path, c.status = str(out), str(th), "hazir"
                 c.output_info = {"boyut": out.stat().st_size, "sure": round(w.end - w.start, 2)}
+                c.frame = frame
+            vis = concert.vision_score(out, w.end - w.start, cfg, ctx.job_id, ctx.progress)
+            if vis is not None:
+                with session_scope() as s:
+                    s.get(Clip, cid).vision = vis
     finally:
         if temp:
             src.unlink(missing_ok=True)
-    return {"kesit": len(ids)}
+    return {"kesit": len(ids), "tur": vtype}

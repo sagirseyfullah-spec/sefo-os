@@ -3,7 +3,7 @@
 Son güncelleme: 2026-12-09
 
 ## Aşama
-Revizyon Aşama 3 (Runway) tamam, Aşama 4 (konser) yapılıyor. Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Yol 1: kesit bulma + Onay Merkezi tamam. Yol 2: şarkı videoları (kesit, söz stilleri, Claude fikirleri, Pixabay, üretim, Viral Radar) tamam — gerçek servislerle ilk deneme sunucuda. Sıradaki: gerçek videolarla (Drive) deneme, ardından Instagram deneme reels bağlantısı.
+Revizyon Aşama 3 (Runway) ve Aşama 4 (konser: tür, kategori, akıllı kadraj) tamam; sunucuya kurulum ve kullanıcı onayı bekleniyor. Faz 1 (Çalışan MVP) — Adım 1, 2 ve 4 tamam; Adım 5'in söz girişi kısmı tamam. Adım 3 Drive yerine doğrudan video yükleme ile tamam. Sunucu kurulum betiği hazır (`deploy/`), satın alma onay bekliyor. Adım 5 söz senkronu: altyapı tamam (elle senkron çalışıyor; otomatik senkron sunucuda gerçek şarkıyla denenecek). Yol 1: kesit bulma + Onay Merkezi tamam. Yol 2: şarkı videoları (kesit, söz stilleri, Claude fikirleri, Pixabay, üretim, Viral Radar) tamam — gerçek servislerle ilk deneme sunucuda. Sıradaki: gerçek videolarla (Drive) deneme, ardından Instagram deneme reels bağlantısı.
 
 ## Alınan kararlar
 | Tarih | Karar | Kim |

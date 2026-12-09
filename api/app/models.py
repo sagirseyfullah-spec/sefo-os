@@ -256,6 +256,9 @@ class MediaFile(Base):
     song_confidence: Mapped[float | None] = mapped_column(Numeric(4, 3))
     notes: Mapped[str | None] = mapped_column(Text)
     probe: Mapped[dict | None] = mapped_column(Json)
+    video_type: Mapped[str | None] = mapped_column(String(20))              # tek_sarki | seyirci | inme | uzun_kayit | diger
+    video_type_source: Mapped[str | None] = mapped_column(String(10))       # oto | elle
+    video_type_info: Mapped[dict | None] = mapped_column(Json)
     created_by: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -279,6 +282,10 @@ class Clip(Base):
     output_path: Mapped[str | None] = mapped_column(Text)
     thumb_path: Mapped[str | None] = mapped_column(Text)
     output_info: Mapped[dict | None] = mapped_column(Json)
+    category: Mapped[str | None] = mapped_column(String(20))                # PERFORMANCE | CROWD | SHOW | EMOTIONAL | INTERACTION | VIRAL
+    category_info: Mapped[dict | None] = mapped_column(Json)                # puanlar, neden, kaynak (oto/elle/gorsel)
+    frame: Mapped[dict | None] = mapped_column(Json)                        # dikey kadraj planı
+    vision: Mapped[dict | None] = mapped_column(Json)                       # isteğe bağlı görsel puan
     decision_note: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[str | None] = mapped_column(String(120))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

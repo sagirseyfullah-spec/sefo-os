@@ -76,6 +76,14 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Ek düzeltme: Daktilo stilinde kanca yazısı güvenli alanın dışına taşıyordu; yazı tipi genişliğine göre satır kırma eklendi.
 - 72 test geçti (Runway sahte servisle; gerçek Runway çağrısı yapılmadı). Gerçek deneme yalnızca onayla, 1–2 $ tavan.
 
+## Revizyon — Aşama 4 tamam (2026-12-09, sunucuya henüz kurulmadı)
+- Video türü otomatik tahmin (tek şarkı, seyirci etkileşimi, sahneden inme, uzun kayıt, diğer); Medya Arşivi'nde elle düzeltilebilir.
+- Kesit sayısı türe ve iyi an sayısına göre (iyi an azsa az kesit). Esnek süre: türe göre en az 8–20 sn. Uzun kayıtta ~4 dakikaya en fazla 1 kesit.
+- 6 kategori tahmini (Performans, Seyirci, Şov, Duygusal, Etkileşim, Viral) — sinyallerden, "tahmin" olarak; Onay Merkezi'nde elle değiştirilir ve süzülür. Aynı videodan farklı kategoriler tercih edilir.
+- Akıllı dikey kadraj: yatay videoda hareketin yoğun olduğu yeri yumuşakça takip eder; hareket sahneye yayılmışsa bulanık arka planla sığdırır. Yüz/kişi tanıma YOK.
+- Görsel puan (isteğe bağlı, varsayılan kapalı): yerel model (ücretsiz) ya da Claude Haiku (ücretli, bütçeyle sınırlı). Gerçek olarak denenmedi.
+- Testler sentetik videolarla; telefonda denendi.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

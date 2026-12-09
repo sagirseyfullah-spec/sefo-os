@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import concert
 from ..access import require_access
 from ..db import get_session
 from ..deps import actor, audit
@@ -27,16 +28,23 @@ def _out(c: Clip, m: MediaFile | None) -> dict:
         "boyut": (c.output_info or {}).get("boyut"),
         "kaynak_dosya": m.original_filename if m else None, "sehir": m.city if m else None,
         "tarih_konser": m.concert_date if m else None, "drive_yolu": m.drive_path if m else None,
+        "kategori": c.category, "kategori_adi": concert.CATEGORIES.get(c.category or ""),
+        "kategori_kaynak": (c.category_info or {}).get("kaynak"), "kategori_neden": (c.category_info or {}).get("neden"),
+        "kadraj": (c.frame or {}).get("mod"), "kadraj_neden": (c.frame or {}).get("neden"),
+        "gorsel": c.vision,
+        "video_turu": m.video_type if m else None, "video_turu_adi": concert.TYPES.get((m.video_type if m else None) or ""),
     }
 
 
 @router.get("/kesitler")
-def list_clips(durum: str | None = "hazir", medya_id: int | None = None, s: Session = Depends(get_session)) -> dict:
+def list_clips(durum: str | None = "hazir", medya_id: int | None = None, kategori: str | None = None, s: Session = Depends(get_session)) -> dict:
     stmt = select(Clip, MediaFile).join(MediaFile, MediaFile.id == Clip.media_id)
     if durum:
         stmt = stmt.where(Clip.status == durum)
     if medya_id:
         stmt = stmt.where(Clip.media_id == medya_id)
+    if kategori:
+        stmt = stmt.where(Clip.category == kategori)
     rows = s.execute(stmt.order_by(Clip.score.desc().nulls_last(), Clip.id).limit(300)).all()
     counts = dict(s.execute(select(Clip.status, func.count()).group_by(Clip.status)).all())
     return {"sayilar": counts, "ogeler": [_out(c, m) for c, m in rows]}
@@ -59,6 +67,27 @@ def decide(cid: int, body: DecisionIn, request: Request, s: Session = Depends(ge
     c.decided_by, c.decided_at = (actor(request), datetime.now(timezone.utc)) if body.karar != "geri_al" else (None, None)
     audit(s, request, f"kesit_{body.karar}", {"kesit_id": cid, "not": body.not_})
     return {"durum": c.status}
+
+
+class CategoryIn(BaseModel):
+    kategori: str = Field(pattern="^(PERFORMANCE|CROWD|SHOW|EMOTIONAL|INTERACTION|VIRAL)$")
+
+
+@router.get("/kesit-turleri")
+def clip_types() -> dict:
+    return {"video_turleri": concert.TYPES, "kategoriler": concert.CATEGORIES}
+
+
+@router.post("/kesitler/{cid}/kategori")
+def set_category(cid: int, body: CategoryIn, request: Request, s: Session = Depends(get_session)) -> dict:
+    c = s.get(Clip, cid)
+    if c is None:
+        raise HTTPException(404, "Kesit bulunamadı")
+    c.category = body.kategori
+    c.category_info = {**(c.category_info or {}), "kategori": body.kategori, "kaynak": "elle", "neden": "Elle seçildi",
+                       "tahmini": False}
+    audit(s, request, "kesit_kategori", {"kesit_id": cid, "kategori": body.kategori})
+    return {"kategori": c.category}
 
 
 def _file(path: str | None, media_type: str, download_name: str | None = None) -> FileResponse:

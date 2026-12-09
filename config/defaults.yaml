@@ -79,7 +79,7 @@ settings:
   kesit:
     label: "Konser kesitleri"
     values:
-      en_kisa_saniye: {value: 30, label: "Kesit en az (saniye)"}
+      en_kisa_saniye: {value: 30, label: "Bundan kısa videolar bölünmez, tamamı tek kesit olur (saniye)"}
       en_uzun_saniye: {value: 75, label: "Kesit en fazla (saniye) — an güzelse bu kadar uzayabilir, an bitince daha erken biter"}
       video_basina_azami: {value: 3, label: "Bir konser videosundan en fazla kaç kesit"}
       kanca_saniye: {value: 4, label: "Kesitin en güçlü anı ilk kaç saniye içinde olsun (kanca)"}
@@ -101,6 +101,7 @@ settings:
       tur_uzun_kayit_en_kisa: {value: 15, label: "Uzun konser kaydı: kesit en az (saniye)"}
       tur_diger_azami: {value: 3, label: "Diğer: en fazla kaç kesit"}
       tur_diger_en_kisa: {value: 8, label: "Diğer: kesit en az (saniye)"}
+      kirpma_takip_hizi: {value: 0.12, label: "Akıllı kadraj en fazla ne hızla kaysın (saniyede görüntü genişliğinin oranı; düşük = daha sakin)"}
       cesitli_kategori: {value: true, label: "Aynı videodan farklı kategorideki anlar tercih edilsin (performans, seyirci, şov…)"}
       dikey_kirpma: {value: "akilli", label: "Yatay videoyu dikeye çevirme: akilli (hareketin olduğu yeri takip eder; geniş sahnede bulanık arka planla sığdırır), orta (ortadan kırp) ya da sigdir (hep bulanık arka planla sığdır)"}
       gorsel_analiz: {value: "kapali", label: "Kesitleri yapay zekâ görsel olarak da puanlasın: kapali, yerel (sunucuda, ücretsiz, yavaş) ya da claude (ücretli, kesit başına ~0,001 $)"}

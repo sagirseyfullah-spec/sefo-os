@@ -43,6 +43,14 @@ MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS ix_production_items_batch_id ON production_items (batch_id)",
     # Aşama 3: yapay zekâ üretim görevleri (Runway görev numaraları, tahmini ve gerçek maliyet)
     "ALTER TABLE production_items ADD COLUMN IF NOT EXISTS ai JSONB",
+    # Aşama 4: konser video türü, kesit kategorisi, kadraj, görsel puan
+    "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS video_type VARCHAR(20)",
+    "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS video_type_source VARCHAR(10)",
+    "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS video_type_info JSONB",
+    "ALTER TABLE clips ADD COLUMN IF NOT EXISTS category VARCHAR(20)",
+    "ALTER TABLE clips ADD COLUMN IF NOT EXISTS category_info JSONB",
+    "ALTER TABLE clips ADD COLUMN IF NOT EXISTS frame JSONB",
+    "ALTER TABLE clips ADD COLUMN IF NOT EXISTS vision JSONB",
 ]
 
 
