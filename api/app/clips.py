@@ -85,14 +85,15 @@ class Window:
 
 def pick_windows(feat: dict[str, np.ndarray], weights: dict[str, float], duration: float, min_len: float, max_len: float,
                  count: int, hook: float, taken: list[tuple[float, float]] | None = None, threshold: float = 0.75,
-                 whole_below: float | None = None) -> list[Window]:
-    """En güçlü, birbirine binmeyen kesitleri seçer. Güçlü an ilk 'hook' saniyede olmalı (kanca)."""
+                 whole_below: float | None = None, floor: float = 0.0) -> list[Window]:
+    """En güçlü, birbirine binmeyen kesitleri seçer. Güçlü an ilk 'hook' saniyede olmalı (kanca).
+    floor: hiçbir kesit bundan kısa olamaz; video bundan kısaysa kesit çıkmaz."""
     taken = list(taken or [])
     total_w = sum(weights.values()) or 1
     score = sum(weights[k] / total_w * feat[k] for k in FEATURES)
     n = len(score)
     whole_below = min_len if whole_below is None else max(whole_below, min_len)
-    if duration < min(10.0, min_len):
+    if duration < max(floor, min(10.0, min_len)):
         return []
     if duration < whole_below:
         return [Window(0.0, round(duration, 2), float(score.mean()), ["Videonun tamamı (kısa video)"])]
@@ -204,13 +205,20 @@ def extract(ctx: Context) -> dict:
             m.video_type, m.video_type_source, m.video_type_info = info["tur"], "oto", info
         vtype = m.video_type
     count, min_len = concert.type_limits(vtype, duration, cfg)
+    floor = float(cfg.get("en_az_kesit_saniye", 17))
+    min_len = max(min_len, floor)
     max_len = max(min_len, float(cfg.get("en_uzun_saniye", 60)))
+    if duration < floor:
+        with session_scope() as s:
+            s.get(MediaFile, mid).notes = f"Video {duration:.0f} sn; {floor:.0f} sn'den kısa olduğu için kesit çıkarılmadı"
+        return {"kesit": 0, "tur": vtype, "neden": f"Video {floor:.0f} sn'den kısa; kesit çıkarılmadı"}
     weights = {"ses": float(cfg.get("agirlik_ses", 0.45)), "hareket": float(cfg.get("agirlik_hareket", 0.25)),
                "isik": float(cfg.get("agirlik_isik", 0.2)), "ritim": float(cfg.get("agirlik_ritim", 0.1))}
     hook = float(cfg.get("kanca_saniye", 4))
     diverse = bool(cfg.get("cesitli_kategori", True))
     cands = pick_windows(feat, weights, duration, min_len, max_len, count * 2 if diverse else count, hook, kept,
-                         threshold=float(cfg.get("kalite_esigi", 0.75)), whole_below=float(cfg.get("en_kisa_saniye", 30)))
+                         threshold=float(cfg.get("kalite_esigi", 0.75)), whole_below=float(cfg.get("en_kisa_saniye", 30)),
+                         floor=floor)
     if not cands:
         return {"kesit": 0, "tur": vtype, "neden": "Video çok kısa ya da uygun yeni an bulunamadı"}
     cats = [concert.categorize(feat, w.start, w.end, hook) for w in cands]

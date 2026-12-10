@@ -110,6 +110,12 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Neden: veritabanı oturumu (FastAPI yield bağımlılığı, varsayılan kapsam) yanıt tamamen gönderilene kadar açık kalıyordu. Duraklatılan/yarım bırakılan video akışları bağlantıları tutup 15'lik havuzu tüketti.
 - Çözüm: tüm `Depends(get_session)` → `scope="function"` (oturum yanıt gönderilmeden kapanır). Deneyle doğrulandı: 5 takılı akışta eski hali 5 bağlantı tuttu, yenisi 0. 104 test geçti.
 
+## Konser kesitleri en az 17 sn (2026-12-10)
+- Kullanıcı: 8–10 sn kesitler çok kısa, en az 17–18 sn olmalı.
+- Neden: tür bazlı en kısa süreler 8–15 sn idi ve 30 sn'den kısa kaynak videolar "tamamı tek kesit" oluyordu (8 sn'lik video → 8 sn kesit).
+- Çözüm: yeni genel alt sınır `kesit.en_az_kesit_saniye` (17, Ayarlar'dan). Hiçbir kesit bundan kısa olamaz; bundan kısa videolardan kesit çıkmaz (videoya not düşülür). Yeni kurulumlarda tür en kısaları 18.
+- Sunucu komutları: `kesitleri-sifirla` (tüm kesitleri dosyalarıyla siler, kesim işlerini iptal eder; videolara dokunmaz), `kesitleri-yeniden-cikar`.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

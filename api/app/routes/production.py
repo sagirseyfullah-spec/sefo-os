@@ -1,7 +1,6 @@
 """Üretim Merkezi (toplu üretim partileri) ve üretim istatistikleri."""
 
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select

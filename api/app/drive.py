@@ -23,7 +23,7 @@ from typing import Callable, Iterator
 import requests
 from sqlalchemy import select
 
-from . import settings_store, storage
+from . import settings_store
 from .config import env
 from .db import session_scope
 from .jobs import queue

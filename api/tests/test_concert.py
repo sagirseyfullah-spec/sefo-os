@@ -90,6 +90,8 @@ def test_crop_plan_follows_motion(tmp_path):
 
 def test_concert_end_to_end(c, tmp_path, monkeypatch):  # noqa: F811
     small()
+    # Bu test iki ayrı kısa anın bulunmasını sınar; genel 17 sn alt sınırı ayrı testte (test_clip_floor...) sınanır.
+    _set(kesit__en_az_kesit_saniye=8, kesit__tur_seyirci_en_kisa=8, kesit__tur_uzun_kayit_en_kisa=8)
     mid = upload_video(c, make_landscape(tmp_path / "seyirciyle_etkilesim.mp4"))
     assert worker.run_one() and worker.run_one()
     m = c.get(f"/api/medya/{mid}").json()

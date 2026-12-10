@@ -125,3 +125,35 @@ def test_long_strong_moment_extends_beyond_60(c, tmp_path, small_render):  # noq
     best = c.get("/api/kesitler").json()["ogeler"][0]
     assert best["baslangic"] <= 20 <= best["baslangic"] + 4, best
     assert 62 <= best["sure"] <= 75 and abs(best["bitis"] - 88) <= 3, best
+
+
+def test_clip_floor_and_reset_commands(c, monkeypatch):  # noqa: F811
+    """Hiçbir kesit 17 sn'den kısa olamaz; bundan kısa videodan kesit çıkmaz. Sıfırlama/yeniden çıkarma komutları."""
+    import numpy as np
+    from app import cli
+    from app.clips import pick_windows
+    from app.models import Clip, MediaFile
+    from app.db import session_scope
+    from app.jobs import queue
+    from sqlalchemy import select, func
+    feat = {k: np.random.default_rng(1).random(40) for k in ("ses", "hareket", "isik", "ritim")}
+    w = {"ses": 0.45, "hareket": 0.25, "isik": 0.2, "ritim": 0.1}
+    assert pick_windows({k: v[:9] for k, v in feat.items()}, w, 9, 17, 60, 3, 4, whole_below=30, floor=17) == []
+    assert pick_windows({k: v[:12] for k, v in feat.items()}, w, 12, 17, 60, 3, 4, whole_below=30, floor=17) == []
+    one = pick_windows({k: v[:20] for k, v in feat.items()}, w, 20, 17, 60, 3, 4, whole_below=30, floor=17)
+    assert len(one) == 1 and one[0].end - one[0].start >= 17
+    many = pick_windows(feat, w, 40, 17, 60, 3, 4, whole_below=30, floor=17)
+    assert many and all(x.end - x.start >= 17 for x in many)
+
+    with session_scope() as s:
+        m = MediaFile(original_filename="a.mp4", size=1, status="hazir", source="yukleme")
+        s.add(m)
+        s.flush()
+        s.add(Clip(media_id=m.id, start=0, end=8, status="hazir"))
+        queue.enqueue(s, "kesit_cikar", {"medya_id": m.id})
+    clips, jobs = cli.reset_clips()
+    assert clips >= 1 and jobs >= 1
+    with session_scope() as s:
+        assert s.scalar(select(func.count(Clip.id))) == 0
+    assert cli.restart_clips() >= 1
+    assert cli.restart_clips() == 0   # zaten sırada olanlar tekrar eklenmez
