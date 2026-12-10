@@ -77,6 +77,11 @@ export default function MediaDetail() {
           <div className="muted small">Bu video Google Drive'da duruyor{d.drive_yolu ? ` (${d.drive_yolu})` : ""}. Hazırlayınca sunucu videoyu geçici olarak okur, önizleme için hafif kopyasını alır. Drive'daki dosyaya dokunulmaz.</div>
           <button className="btn primary" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Hazırla</button></div>
       )}
+      {d.durum === "kullanildi" && (
+        <div className="card"><strong>Kullanıldı — kesitleri çıkarıldı</strong>
+          <div className="muted small">Bu videonun kesitleri çıkarıldı; sunucudaki hafif kopyası yer açmak için silindi. Orijinali Drive'da{d.drive_yolu ? ` (${d.drive_yolu})` : ""} duruyor. Yeniden kesmek isterseniz önce hazırlayın.</div>
+          <button className="btn" style={{ marginTop: 8 }} onClick={async () => { await api(`/medya/${id}/yeniden-hazirla`, { method: "POST" }); load(false); }}>Drive'dan yeniden hazırla</button></div>
+      )}
       {d.durum === "hazir" && (
         <div className="card row" style={{ justifyContent: "space-between" }}>
           <span className="small">Bu videodan kısa kesitler <a href="/onay-merkezi" style={{ textDecoration: "underline" }}>Onay Merkezi</a>'nde.</span>

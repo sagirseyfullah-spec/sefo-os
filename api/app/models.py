@@ -256,6 +256,7 @@ class MediaFile(Base):
     song_confidence: Mapped[float | None] = mapped_column(Numeric(4, 3))
     notes: Mapped[str | None] = mapped_column(Text)
     probe: Mapped[dict | None] = mapped_column(Json)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # kesitleri çıkarıldı ("kullanıldı")
     video_type: Mapped[str | None] = mapped_column(String(20))              # tek_sarki | seyirci | inme | uzun_kayit | diger
     video_type_source: Mapped[str | None] = mapped_column(String(10))       # oto | elle
     video_type_info: Mapped[dict | None] = mapped_column(Json)

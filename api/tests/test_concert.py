@@ -34,7 +34,7 @@ def make_landscape(path, seconds=60, peaks=((10, 18), (40, 48)), box_x="460", bo
 
 
 def small():
-    _set(render__genislik=270, render__yukseklik=480)
+    _set(render__genislik=270, render__yukseklik=480, kesit__parti_video_sayisi=0)   # hazırlanınca hemen kes (parti yok)
 
 
 def test_detect_type_and_limits():

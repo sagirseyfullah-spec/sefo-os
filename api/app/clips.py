@@ -175,6 +175,78 @@ def _mark_failed(payload: dict) -> None:
 
 @handler("kesit_cikar", "Konser kesitleri", on_final_failure=_mark_failed)
 def extract(ctx: Context) -> dict:
+    res = _extract(ctx)
+    mark_used(int(ctx.payload["medya_id"]))
+    return res
+
+
+def mark_used(mid: int) -> None:
+    """Kesitleri çıkarılan video "kullanıldı" olur: tekrar partiye girmez, sunucudaki hafif kopyası silinir.
+    Kaydı (ad, Drive yolu, konser bilgisi) kalır; gerekirse Drive'dan yeniden hazırlanabilir. Kendi yüklenen videonun
+    orijinali sunucudadır; ona dokunulmaz."""
+    from datetime import datetime, timezone
+    with session_scope() as s:
+        m = s.get(MediaFile, mid)
+        if m is None:
+            return
+        m.used_at = datetime.now(timezone.utc)
+        if m.source == "drive":
+            if m.proxy_path:
+                Path(m.proxy_path).unlink(missing_ok=True)
+            m.proxy_path, m.status = None, "kullanildi"
+
+
+def rank(m: MediaFile, floor: float) -> tuple[float, list[str]]:
+    """Kesilmeden önce videoların ön sıralaması (yalnız ölçülebilir bilgilerle; asıl seçim kesimde analizle yapılır)."""
+    d = float(m.duration or 0)
+    why = []
+    score = 1.0 if 30 <= d <= 600 else 0.9 if d > 600 else 0.5
+    why.append(f"{d:.0f} sn")
+    short = min(int(m.width or 0), int(m.height or 0))
+    score += 0.6 if short >= 1080 else 0.45 if short >= 720 else 0.2
+    if short:
+        why.append(f"{short}p")
+    if not m.has_audio:
+        score -= 1.5
+        why.append("sessiz")
+    if m.song_id:
+        score += 0.2
+        why.append("şarkısı belli")
+    score += {"tek_sarki": 0.15, "seyirci": 0.1, "inme": 0.1}.get(m.video_type or "", 0)
+    if m.orientation == "dikey":
+        score += 0.05
+    return round(score, 3), why
+
+
+def start_batch(n: int | None = None, created_by: str = "Parti") -> dict:
+    """Sıradaki (kullanılmamış, hazır) en iyi n videoyu kesime sokar. Sırada bekleyen eski kesim işleri iptal edilir."""
+    from .jobs import queue
+    from .models import Job
+    with session_scope() as s:
+        cfg = settings_store.get_section(s, "kesit")
+        n = int(n or cfg.get("parti_video_sayisi", 40) or 40)
+        floor = float(cfg.get("en_az_kesit_saniye", 17))
+        running = set()
+        for j in s.scalars(select(Job).where(Job.type == "kesit_cikar", Job.status.in_(queue.ACTIVE))):
+            if j.status == "queued":
+                queue.request_cancel(s, j)
+            else:
+                running.add(int(j.payload.get("medya_id", 0)))
+        cands = []
+        for m in s.scalars(select(MediaFile).where(MediaFile.status == "hazir", MediaFile.used_at.is_(None))):
+            if m.id in running or float(m.duration or 0) < floor or not m.proxy_path:
+                continue
+            sc, why = rank(m, floor)
+            cands.append((sc, m.id, m.original_filename, why))
+        cands.sort(key=lambda x: (-x[0], x[1]))
+        picked = cands[:n]
+        for _, mid, _, _ in picked:
+            queue.enqueue(s, "kesit_cikar", {"medya_id": mid}, created_by=created_by)
+        return {"secilen": len(picked), "kalan": len(cands) - len(picked),
+                "videolar": [{"id": mid, "ad": name, "puan": sc, "neden": ", ".join(why)} for sc, mid, name, why in picked]}
+
+
+def _extract(ctx: Context) -> dict:
     mid = int(ctx.payload["medya_id"])
     with session_scope() as s:
         m = s.get(MediaFile, mid)

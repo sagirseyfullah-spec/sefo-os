@@ -159,7 +159,7 @@ def prepare_many(body: PrepareIn, request: Request, s: Session = Depends(get_ses
     """Drive'da listelenmiş (henüz indirilmemiş) videoları hazırlama kuyruğuna alır."""
     n = 0
     for m in s.scalars(select(MediaFile).where(MediaFile.id.in_(body.idler))):
-        if m.source == "drive" and m.status in ("listede", "hata"):
+        if m.source == "drive" and m.status in ("listede", "hata", "kullanildi"):
             m.status = "hazirlaniyor"
             queue.enqueue(s, "drive_hazirla", {"medya_id": m.id}, created_by=actor(request))
             n += 1

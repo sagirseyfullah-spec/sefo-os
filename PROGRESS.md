@@ -116,6 +116,12 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Çözüm: yeni genel alt sınır `kesit.en_az_kesit_saniye` (17, Ayarlar'dan). Hiçbir kesit bundan kısa olamaz; bundan kısa videolardan kesit çıkmaz (videoya not düşülür). Yeni kurulumlarda tür en kısaları 18.
 - Sunucu komutları: `kesitleri-sifirla` (tüm kesitleri dosyalarıyla siler, kesim işlerini iptal eder; videolara dokunmaz), `kesitleri-yeniden-cikar`.
 
+## Kesim partisi + "kullanıldı" (2026-12-10)
+- Hazırlanan her video artık kendiliğinden kesilmez (Ayarlar `kesit.parti_video_sayisi`=40; 0 yapılırsa eski davranış).
+- Onay Merkezi → "Sıradaki videoları kes": kullanılmamış, hazır, ≥17 sn videolar ön sıralanır (süre, çözünürlük, ses var mı, şarkısı belli mi, video türü) ve en iyi 40'ı kesime girer. Sırada bekleyen eski kesimler iptal edilir. Sunucu komutu: `kesit-partisi [adet]`.
+- Kesilen video "kullanıldı" olur (`media_files.used_at`): bir daha partiye girmez. Drive videosunun sunucudaki hafif kopyası silinir; ad, Drive yolu ve konser bilgileri kalır. "Drive'dan yeniden hazırla" ile geri alınabilir. Kesim zaten tam kaliteyi Drive'daki orijinalden okuyor.
+- Analizin kendisi bu adımda değişmedi; kullanıcı notlarına göre iyileştirilecek.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

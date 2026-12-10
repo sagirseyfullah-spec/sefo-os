@@ -73,6 +73,19 @@ class CategoryIn(BaseModel):
     kategori: str = Field(pattern="^(PERFORMANCE|CROWD|SHOW|EMOTIONAL|INTERACTION|VIRAL)$")
 
 
+class BatchIn(BaseModel):
+    adet: int | None = Field(default=None, ge=1, le=200)
+
+
+@router.post("/kesitler/parti")
+def clip_batch(body: BatchIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
+    """Sıradaki en iyi videoları (kullanılmamış) kesime sokar."""
+    from .. import clips as clip_mod
+    res = clip_mod.start_batch(body.adet, created_by=actor(request) or "Parti")
+    audit(s, request, "kesit_partisi", {"secilen": res["secilen"]})
+    return res
+
+
 @router.get("/kesit-turleri")
 def clip_types() -> dict:
     return {"video_turleri": concert.TYPES, "kategoriler": concert.CATEGORIES}

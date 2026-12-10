@@ -138,6 +138,7 @@ def make_proxy_and_thumb(ctx: Context, mid: int, src: Path, start: float, span: 
     with session_scope() as s:
         m = s.get(MediaFile, mid)
         m.proxy_path, m.thumb_path, m.status = str(proxy), str(th), "hazir"
-        if settings_store.get(s, "kesit.otomatik_cikar", True):
+        # Parti düzeni açıksa (parti_video_sayisi > 0) kesim partiyle başlatılır, her hazırlanan video kesilmez.
+        if settings_store.get(s, "kesit.otomatik_cikar", True) and not int(settings_store.get(s, "kesit.parti_video_sayisi", 40) or 0):
             from .jobs import queue
             queue.enqueue(s, "kesit_cikar", {"medya_id": mid}, created_by="Otomatik")

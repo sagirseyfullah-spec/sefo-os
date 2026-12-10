@@ -80,6 +80,7 @@ settings:
   kesit:
     label: "Konser kesitleri"
     values:
+      parti_video_sayisi: {value: 40, label: "Bir partide kaç video kesilsin (Onay Merkezi'ndeki 'Sıradaki videoları kes' düğmesi). Kesilen video 'kullanıldı' olur, tekrar kesilmez; kaydı kalır, kopyası silinir. 0 = parti yok, her hazırlanan video kendiliğinden kesilir"}
       en_az_kesit_saniye: {value: 17, label: "Hiçbir kesit bundan kısa olamaz (saniye). Bundan kısa konser videolarından kesit çıkarılmaz"}
       en_kisa_saniye: {value: 30, label: "Bundan kısa videolar bölünmez, tamamı tek kesit olur (saniye)"}
       en_uzun_saniye: {value: 75, label: "Kesit en fazla (saniye) — an güzelse bu kadar uzayabilir, an bitince daha erken biter"}

@@ -51,9 +51,9 @@ def small_render():
         s.execute(text("""UPDATE app_settings SET value = CASE key
             WHEN 'render.genislik' THEN '270'::jsonb WHEN 'render.yukseklik' THEN '480'::jsonb
             WHEN 'kesit.video_basina_azami' THEN '2'::jsonb WHEN 'kesit.otomatik_sayi' THEN 'false'::jsonb
-            WHEN 'kesit.tur_diger_en_kisa' THEN '30'::jsonb END
+            WHEN 'kesit.tur_diger_en_kisa' THEN '30'::jsonb WHEN 'kesit.parti_video_sayisi' THEN '0'::jsonb END
             WHERE key IN ('render.genislik','render.yukseklik','kesit.video_basina_azami','kesit.otomatik_sayi',
-                          'kesit.tur_diger_en_kisa')"""))
+                          'kesit.tur_diger_en_kisa','kesit.parti_video_sayisi')"""))
 
 
 def test_finds_crowd_moment_and_renders(c, tmp_path, small_render):  # noqa: F811
@@ -157,3 +157,42 @@ def test_clip_floor_and_reset_commands(c, monkeypatch):  # noqa: F811
         assert s.scalar(select(func.count(Clip.id))) == 0
     assert cli.restart_clips() >= 1
     assert cli.restart_clips() == 0   # zaten sırada olanlar tekrar eklenmez
+
+
+def test_batch_ranks_and_marks_used(c, tmp_path):  # noqa: F811
+    """Parti: kullanılmamış en iyi videolar seçilir; kesilen Drive videosu 'kullanıldı' olur, kopyası silinir, kaydı kalır,
+    bir daha partiye girmez. Kısa ve sessiz videolar geride kalır."""
+    from app import clips
+    from app.jobs import queue
+    from app.models import Job, MediaFile
+    from sqlalchemy import select
+    proxy = tmp_path / "p.mp4"
+    proxy.write_bytes(b"x")
+    with session_scope() as s:
+        s.execute(text("UPDATE jobs SET status='cancelled' WHERE status IN ('queued','running')"))
+        s.execute(text("UPDATE media_files SET status='kopya'"))
+        def mk(name, d, h, audio=True):
+            m = MediaFile(original_filename=name, size=1, status="hazir", source="drive", source_ref=name, duration=d,
+                          width=h * 9 // 16, height=h, has_audio=audio, proxy_path=str(proxy))
+            s.add(m)
+            s.flush()
+            return m.id
+        good, mid720, silent, short = mk("iyi.mp4", 120, 1920), mk("orta.mp4", 90, 1280), mk("sessiz.mp4", 120, 1920, False), mk("kisa.mp4", 9, 1920)
+    res = clips.start_batch(2)
+    assert [v["id"] for v in res["videolar"]] == [good, mid720] and res["kalan"] == 1   # kısa hiç sayılmaz
+    with session_scope() as s:
+        assert {int(j.payload["medya_id"]) for j in s.scalars(select(Job).where(
+            Job.type == "kesit_cikar", Job.status == "queued"))} == {good, mid720}
+    clips.mark_used(good)
+    with session_scope() as s:
+        m = s.get(MediaFile, good)
+        assert m.status == "kullanildi" and m.used_at and m.proxy_path is None and m.source_ref == "iyi.mp4"
+    assert not proxy.exists()
+    res = clips.start_batch(5)   # yeni parti: eski sıradakiler iptal, kullanılan bir daha seçilmez
+    assert good not in [v["id"] for v in res["videolar"]] and res["videolar"][-1]["id"] == silent
+    with session_scope() as s:
+        assert s.scalar(select(Job).where(Job.type == "kesit_cikar", Job.status == "queued",
+                                          Job.payload["medya_id"].as_integer() == good)) is None
+    # Kullanılan video Drive'dan yeniden hazırlanabilir
+    assert c.post("/api/medya/hazirla", json={"idler": [good]}).json()["kuyruga_alinan"] == 1
+    _ = queue

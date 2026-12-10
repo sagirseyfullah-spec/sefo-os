@@ -4,6 +4,7 @@
   python -m app.cli kesitleri-sifirla       → bütün konser kesitlerini (dosyalarıyla) siler, sıradaki kesim işlerini iptal eder.
                                               Konser videolarına ve şarkı videolarına dokunmaz.
   python -m app.cli kesitleri-yeniden-cikar → hazır bütün konser videoları için kesim işini sıraya alır
+  python -m app.cli kesit-partisi [adet]    → kullanılmamış en iyi videolardan bir parti (varsayılan Ayarlar: 40) keser
 """
 
 import sys
@@ -61,6 +62,14 @@ def main(argv: list[str]) -> int:
     if cmd == ["kesitleri-yeniden-cikar"]:
         init_db()
         print(f"{restart_clips()} video için kesim sıraya alındı.")
+        return 0
+    if cmd == ["kesit-partisi"]:
+        init_db()
+        from .clips import start_batch
+        res = start_batch(int(argv[1]) if len(argv) > 1 else None, created_by="Komut")
+        for v in res["videolar"]:
+            print(f"  #{v['id']} {v['ad']} ({v['neden']})")
+        print(f"{res['secilen']} video kesime alındı, {res['kalan']} video sırada bekliyor.")
         return 0
     if cmd != ["baglanti-yenile"]:
         print(__doc__)

@@ -16,6 +16,7 @@ MIGRATIONS = [
     "ALTER TABLE media_files ALTER COLUMN sha256 DROP NOT NULL",
     "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS drive_md5 VARCHAR(32)",
     "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS drive_path TEXT",
+    "ALTER TABLE media_files ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ",
     "CREATE INDEX IF NOT EXISTS ix_media_files_source_ref ON media_files (source_ref)",
     "CREATE INDEX IF NOT EXISTS ix_media_files_drive_md5 ON media_files (drive_md5)",
     # v2 şarkı videoları (içerik türü, ayarlar, çoklu fikir, kayıtlı kesit)

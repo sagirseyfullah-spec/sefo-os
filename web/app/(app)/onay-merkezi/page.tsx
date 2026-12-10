@@ -178,8 +178,38 @@ export default function ApprovalCenter() {
         <button className={`btn ${kind === "konser" ? "primary" : ""}`} onClick={() => setKind("konser")}>Konser kesitleri</button>
         <button className={`btn ${kind === "sarki" ? "primary" : ""}`} onClick={() => setKind("sarki")}>Şarkı videoları</button>
       </div>
+      {kind === "konser" && <ClipBatch />}
       {kind === "konser" ? <Clips /> : <Songs />}
     </>
+  );
+}
+
+type Batch = { secilen: number; kalan: number; videolar: { id: number; ad: string; neden: string }[] };
+
+function ClipBatch() {
+  const [res, setRes] = useState<Batch | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!confirm("Kullanılmamış videolardan en iyileri sıralanıp kesilsin mi? (Adet Ayarlar → Konser kesitleri'nden; sırada bekleyen eski kesimler iptal edilir.)")) return;
+    setBusy(true); setErr("");
+    try { setRes(await api<Batch>("/kesitler/parti", { method: "POST", json: {} })); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <span className="small muted">Kesilen videolar “kullanıldı” olur ve tekrar kesilmez; kaydı Medya Arşivi'nde kalır.</span>
+        <button className="btn primary" disabled={busy} onClick={run}>Sıradaki videoları kes</button>
+      </div>
+      {err && <div className="err small">{err}</div>}
+      {res && (
+        <details style={{ marginTop: 8 }}>
+          <summary className="small">{res.secilen} video kesime alındı · {res.kalan} video sırada bekliyor</summary>
+          <ol className="small muted">{res.videolar.map((v) => <li key={v.id}>{v.ad} — {v.neden}</li>)}</ol>
+        </details>)}
+    </div>
   );
 }
 

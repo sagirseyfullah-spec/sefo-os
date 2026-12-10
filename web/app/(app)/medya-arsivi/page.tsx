@@ -14,7 +14,7 @@ type Media = {
 };
 type Song = { id: number; baslik: string };
 
-const STATUS: Record<string, string> = { listede: "Drive'da", hazirlaniyor: "Hazırlanıyor", hazir: "Hazır", hata: "Hata", kopya: "Kopya" };
+const STATUS: Record<string, string> = { listede: "Drive'da", hazirlaniyor: "Hazırlanıyor", hazir: "Hazır", hata: "Hata", kopya: "Kopya", kullanildi: "Kullanıldı" };
 
 export default function MediaArchive() {
   const [q, setQ] = useState("");
@@ -48,7 +48,7 @@ export default function MediaArchive() {
           </select>
           <select className="input" style={{ flex: "0 1 180px" }} value={durum} onChange={(e) => setDurum(e.target.value)}>
             <option value="">Tüm durumlar</option><option value="listede">Drive'da (hazırlanmadı)</option>
-            <option value="hazirlaniyor">Hazırlanıyor</option><option value="hazir">Hazır</option><option value="hata">Hata</option>
+            <option value="hazirlaniyor">Hazırlanıyor</option><option value="hazir">Hazır</option><option value="hata">Hata</option><option value="kullanildi">Kullanıldı</option>
           </select>
         </div>
         {(() => {
