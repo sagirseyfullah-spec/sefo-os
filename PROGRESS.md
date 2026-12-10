@@ -125,17 +125,13 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.
-3. Google Drive kurulumu, kullanıcıyla adım adım (5.1–5.5):
-   - Google Cloud projesi ve Drive API.
-   - `sefo-drive` servis hesabı ve JSON anahtarı.
-   - Anahtarı Medya Arşivi'ne yükleme.
-   - Klasörü servis hesabıyla "Görüntüleyen" olarak paylaşma ve bağlantısını eklemek.
+3. Google Drive kurulumu: TAMAM (2026-12-09, kullanıcı bağladı, 120 video listelendi).
 4. Otomatik söz senkronu: av sürümü sabitlendi ve ikinci dinleme eklendi; sunucuda gerçek şarkıyla denenecek.
 5. Instagram deneme reels otomatik gönderimi: Meta geliştirici uygulaması ve profesyonel hesap gerekiyor, kullanıcıyla kurulacak.
 6. TikTok: taslak ya da indirme. Onaysız uygulamalar yalnızca gizli paylaşım yapabiliyor.
 7. Yol 2'yi sonra otomatiğe almak (günlük sınır ve bütçeyle). Şimdilik yalnız kullanıcı başlatıyor.
 8. Hetzner'da fazladan "Primary IP" olup olmadığını kontrol etmek (her biri yaklaşık $0,60/ay).
-9. Gizli giriş bağlantısı bir fotoğrafta görünmüştü; Ayarlar'dan yenilenmesi önerildi.
+9. Gizli giriş bağlantısı 2026-12-10'da sunucudan yenilendi.
 
 ## Önemli kararlar (özet)
 - **Kullanıcı kuralları:**
