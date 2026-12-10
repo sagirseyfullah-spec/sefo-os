@@ -98,7 +98,7 @@ def _file(path: str | None, media_type: str, download_name: str | None = None) -
 
 
 @router.get("/kesitler/{cid}/video")
-def clip_video(cid: int, indir: bool = False, s: Session = Depends(get_session)) -> FileResponse:
+def clip_video(cid: int, indir: bool = False, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     c = s.get(Clip, cid)
     if c is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -106,7 +106,7 @@ def clip_video(cid: int, indir: bool = False, s: Session = Depends(get_session))
 
 
 @router.get("/kesitler/{cid}/kucuk-resim")
-def clip_thumb(cid: int, s: Session = Depends(get_session)) -> FileResponse:
+def clip_thumb(cid: int, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     c = s.get(Clip, cid)
     if c is None:
         raise HTTPException(404, "Kesit bulunamadı")

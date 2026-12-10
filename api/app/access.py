@@ -10,11 +10,11 @@ import hashlib
 import hmac
 import secrets
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
 from .config import env
-from .db import get_session
+from .db import session_scope
 from .models import SystemSecret
 
 COOKIE_NAME = "sefo_erisim"
@@ -53,7 +53,12 @@ def link_for(code: str) -> str:
     return f"{env().public_url.rstrip('/')}/g/{code}"
 
 
-def require_access(request: Request, s: Session = Depends(get_session)) -> None:
-    """Geçerli erişim çerezi yoksa sayfa yokmuş gibi 404 döner (adresin varlığı belli olmasın)."""
-    if not is_valid(s, request.cookies.get(COOKIE_NAME)):
+def require_access(request: Request) -> None:
+    """Geçerli erişim çerezi yoksa sayfa yokmuş gibi 404 döner (adresin varlığı belli olmasın).
+
+    Kendi kısa oturumunu açıp hemen kapatır: Depends(get_session) olsaydı bağlantı yanıtın son baytı
+    gidene kadar tutulurdu ve mobilde izlenen birkaç video bağlantı havuzunu doldurup tüm uygulamayı kilitlerdi."""
+    with session_scope() as s:
+        ok = is_valid(s, request.cookies.get(COOKIE_NAME))
+    if not ok:
         raise HTTPException(status_code=404)

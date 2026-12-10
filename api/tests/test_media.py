@@ -113,3 +113,24 @@ def test_duplicate_wrong_type_and_metadata(c, tmp_path):
     lst = c.get("/api/medya?q=izmir").json()
     assert lst["toplam"] == 1
     assert c.get("/api/medya?yon=yatay").json()["toplam"] == 0
+
+
+def test_file_responses_release_db_connection(c, tmp_path, monkeypatch):
+    """Video/küçük resim gönderilirken veritabanı bağlantısı tutulmamalı. Tutulursa yavaş mobil
+    bağlantıda birkaç video havuzu doldurur ve tüm uygulama "Load failed" ile kilitlenir."""
+    from starlette.responses import FileResponse
+
+    mid = upload(c, make_video(tmp_path / "akis.mp4", seconds=2)).json()["hedef_id"]
+    assert worker.run_one()
+
+    held = []
+    orig = FileResponse.__call__
+
+    async def spy(self, scope, receive, send):
+        held.append(engine.pool.checkedout())
+        return await orig(self, scope, receive, send)
+
+    monkeypatch.setattr(FileResponse, "__call__", spy)
+    assert c.get(f"/api/medya/{mid}/onizleme", headers={"Range": "bytes=0-9"}).status_code == 206
+    assert c.get(f"/api/medya/{mid}/kucuk-resim").status_code == 200
+    assert held == [0, 0]

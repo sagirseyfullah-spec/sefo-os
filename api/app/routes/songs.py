@@ -186,7 +186,7 @@ def reset_sections(sid: int, request: Request, s: Session = Depends(get_session)
 
 
 @router.get("/{sid}/ses")
-def audio(sid: int, s: Session = Depends(get_session)):
+def audio(sid: int, s: Session = Depends(get_session, scope="function")):
     """Çalışma kopyası (dinleme için). Orijinal WAV hiçbir zaman bu yolla sunulmaz."""
     song = _get(s, sid)
     if not song.working_path or not Path(song.working_path).exists():

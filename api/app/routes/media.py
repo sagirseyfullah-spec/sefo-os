@@ -140,13 +140,13 @@ def _file(path: str | None, media_type: str) -> FileResponse:
 
 
 @router.get("/{mid}/onizleme")
-def preview(mid: int, s: Session = Depends(get_session)):
+def preview(mid: int, s: Session = Depends(get_session, scope="function")):
     """Hafif kopya. Orijinal dosya bu yolla sunulmaz."""
     return _file(_get(s, mid).proxy_path, "video/mp4")
 
 
 @router.get("/{mid}/kucuk-resim")
-def thumbnail(mid: int, s: Session = Depends(get_session)):
+def thumbnail(mid: int, s: Session = Depends(get_session, scope="function")):
     return _file(_get(s, mid).thumb_path, "image/jpeg")
 
 

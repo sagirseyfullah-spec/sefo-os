@@ -839,13 +839,13 @@ def delete_item(iid: int, request: Request, s: Session = Depends(get_session)) -
 
 
 @router.get("/uretimler/{iid}/video")
-def item_video(iid: int, indir: bool = False, s: Session = Depends(get_session)) -> FileResponse:
+def item_video(iid: int, indir: bool = False, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     it = _item(s, iid)
     return _file(it.output_path, "video/mp4", f"sefo_video_{iid}.mp4" if indir else None)
 
 
 @router.get("/uretimler/{iid}/kucuk-resim")
-def item_thumb(iid: int, s: Session = Depends(get_session)) -> FileResponse:
+def item_thumb(iid: int, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     return _file(_item(s, iid).thumb_path, "image/jpeg")
 
 
