@@ -429,3 +429,31 @@ class ViralFormat(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Publication(Base):
+    """Sosyal medyaya gönderim (Yayın Merkezi). Yalnızca kişi "Gönder"e basınca oluşur; otomatik gönderim yoktur.
+
+    kind: kesit | uretim · platform: instagram | tiktok · mode: deneme | normal (Instagram), taslak (TikTok)
+    status: sirada | gonderiliyor | gonderildi | hata
+    """
+
+    __tablename__ = "publications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    ref_id: Mapped[int] = mapped_column(Integer, index=True)
+    platform: Mapped[str] = mapped_column(String(12), index=True)
+    mode: Mapped[str] = mapped_column(String(12))
+    caption: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="sirada", index=True)
+    container_id: Mapped[str | None] = mapped_column(String(120))     # Instagram kapsayıcı / TikTok publish_id
+    remote_id: Mapped[str | None] = mapped_column(String(120))        # yayınlanan gönderinin kimliği
+    permalink: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    file_token: Mapped[str | None] = mapped_column(String(80), index=True)   # Instagram'ın videoyu okuması için geçici bağlantı
+    file_token_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    job_id: Mapped[int | None] = mapped_column(Integer)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

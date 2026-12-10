@@ -111,6 +111,20 @@ settings:
       yerel_gorsel_model: {value: "gemma3:4b", label: "Görsel puanlama için yerel model (Ollama; görüntü anlayan bir model olmalı, ör. gemma3:4b) — ilk kullanımda bir kez indirilir (~3 GB)"}
       claude_gorsel_model: {value: "claude-haiku-5-5", label: "Görsel puanlama için Claude modeli (ücretli)"}
 
+  yayin:
+    label: "Yayın (Instagram / TikTok)"
+    values:
+      instagram_acik: {value: false, label: "Instagram'a gönderim açık (kapalıyken hiçbir video gönderilemez). Otomatik gönderim yoktur; her video Yayın Merkezi'nde sizin 'Gönder'inizle gider"}
+      instagram_mod: {value: "deneme", label: "Instagram varsayılan gönderim şekli: deneme (deneme reels — yalnız takip etmeyenlere gösterilir, takipçilere açmayı uygulamada siz seçersiniz) ya da normal (profilde ve takipçilere)"}
+      instagram_gunluk_sinir: {value: 3, label: "Instagram'a 24 saatte en fazla kaç video"}
+      instagram_api_surumu: {value: "v25.0", label: "Instagram API sürümü (Meta yeni sürüm çıkarınca güncellenir)"}
+      instagram_bekleme_dakika: {value: 15, label: "Instagram'ın videoyu işlemesi için en fazla kaç dakika beklensin"}
+      instagram_kontrol_saniye: {value: 10, label: "İşleme durumu kaç saniyede bir sorulsun"}
+      tiktok_acik: {value: false, label: "TikTok'a taslak gönderimi açık. Video TikTok gelen kutunuza taslak olarak düşer; paylaşmayı uygulamada siz yaparsınız"}
+      tiktok_gunluk_sinir: {value: 3, label: "TikTok'a 24 saatte en fazla kaç taslak (TikTok bekleyen taslakları sınırlar)"}
+      varsayilan_aciklama: {value: "", label: "Gönderim penceresinde hazır gelen açıklama (ör. etiketler); her gönderimde değiştirilebilir"}
+      dosya_baglantisi_dakika: {value: 120, label: "Instagram'ın videoyu indirmesi için açılan geçici bağlantı en fazla kaç dakika geçerli"}
+
   drive:
     label: "Google Drive"
     values:

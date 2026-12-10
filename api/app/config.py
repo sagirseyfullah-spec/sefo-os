@@ -24,6 +24,9 @@ class Env(BaseSettings):
     runway_api_key: str | None = None
     runway_base_url: str = "https://api.dev.runwayml.com"
     google_service_account_file: Path | None = None
+    # TikTok geliştirici uygulaması (Yayın Merkezi → TikTok taslak gönderimi). anahtar-ekle.sh ile eklenir.
+    tiktok_client_key: str | None = None
+    tiktok_client_secret: str | None = None
     # Sunucudaki ücretsiz yerel yapay zekâ (Ollama). Docker içinde servis adıyla erişilir, dışarıya açık değildir.
     ollama_url: str = "http://ollama:11434"
 

@@ -10,7 +10,7 @@ export const NAV: NavItem[] = [
   { href: "/medya-arsivi", label: "Medya Arşivi" },
   { href: "/viral-radar", label: "Viral Radar" },
   { href: "/onay-merkezi", label: "Onay Merkezi" },
-  { href: "/yayin-merkezi", label: "Yayın Merkezi", phase: "F3" },
+  { href: "/yayin-merkezi", label: "Yayın Merkezi" },
   { href: "/analytics", label: "İstatistik" },
   { href: "/ai-memory", label: "AI Memory", phase: "F4" },
   { href: "/budget", label: "Budget" },

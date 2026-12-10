@@ -122,6 +122,8 @@ def main() -> None:
             try:
                 from .. import drive
                 drive.scheduler_tick()
+                from .. import publish
+                publish.scheduler_tick()
             except Exception:  # noqa: BLE001
                 log.exception("Zamanlayıcı hatası")
         try:

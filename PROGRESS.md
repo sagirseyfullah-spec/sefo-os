@@ -122,12 +122,18 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Kesilen video "kullanıldı" olur (`media_files.used_at`): bir daha partiye girmez. Drive videosunun sunucudaki hafif kopyası silinir; ad, Drive yolu ve konser bilgileri kalır. "Drive'dan yeniden hazırla" ile geri alınabilir. Kesim zaten tam kaliteyi Drive'daki orijinalden okuyor.
 - Analizin kendisi bu adımda değişmedi; kullanıcı notlarına göre iyileştirilecek.
 
+## Yayın Merkezi: Instagram + TikTok (2026-12-10, sunucuda denenmedi)
+- Kural (kullanıcı): gereksiz/otomatik yayın YOK. Gönderim yalnız Yayın Merkezi'nde kişinin "Gönder"i + onay penceresiyle; yalnız onaylı video; aynı video aynı platforma bir kez; platform başına 24 saatlik sınır (3); Ayarlar → Yayın'da her platform ayrı açık/kapalı (başlangıçta kapalı); gönderim işi kendiliğinden tekrar denenmez. Testle korunuyor (gönderim işini sıraya alan tek yer request_publish).
+- Instagram (Instagram Login API, graph.instagram.com, v25.0 ayarlı): varsayılan deneme reels (trial_params MANUAL), istenirse normal reels. Anahtar Meta panelinden alınıp Yayın Merkezi'ne yapıştırılır; sunucuda 0600 dosyada, haftada bir yenilenir. Instagram videoyu, gönderim süresince açılan tek videoya özel geçici bağlantıdan (/api/yayin-dosya/…) okur.
+- TikTok: gelen kutusuna taslak (video.upload, FILE_UPLOAD, 64 MB üstü parçalı). Client key/secret anahtar-ekle.sh (5, 6). Bağlantı OAuth ile (state doğrulamalı), erişim anahtarı kendiliğinden yenilenir.
+- API ayrıntıları Meta/TikTok'un kendi sayfalarından değil, üçüncü taraf anlatımlardan alındı (resmi siteler bu ortamdan açılmadı); kurulumda doğrulanacak.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.
 3. Google Drive kurulumu: TAMAM (2026-12-09, kullanıcı bağladı, 120 video listelendi).
 4. Otomatik söz senkronu: av sürümü sabitlendi ve ikinci dinleme eklendi; sunucuda gerçek şarkıyla denenecek.
-5. Instagram deneme reels otomatik gönderimi: Meta geliştirici uygulaması ve profesyonel hesap gerekiyor, kullanıcıyla kurulacak.
+5. Instagram/TikTok: kod hazır (Yayın Merkezi); Meta ve TikTok geliştirici uygulamaları kullanıcıyla kurulacak, ilk gerçek gönderim denenecek.
 6. TikTok: taslak ya da indirme. Onaysız uygulamalar yalnızca gizli paylaşım yapabiliyor.
 7. Yol 2'yi sonra otomatiğe almak (günlük sınır ve bütçeyle). Şimdilik yalnız kullanıcı başlatıyor.
 8. Hetzner'da fazladan "Primary IP" olup olmadığını kontrol etmek (her biri yaklaşık $0,60/ay).

@@ -18,6 +18,7 @@ from .jobs import queue
 from .jobs import registry  # noqa: F401 — iş türlerini kaydeder
 from .jobs.handlers import HANDLERS, LABELS
 from .routes import clips as clip_routes, drive as drive_routes, media, production, runway as runway_routes, song_videos, songs, uploads
+from .routes import publish as publish_routes
 from .models import AppSetting, AuditLog, CostEntry, Job, StylePreset
 from .startup import init_db
 
@@ -38,6 +39,19 @@ app = FastAPI(title="SEFO OS", lifespan=lifespan, docs_url=None, redoc_url=None,
 def health(s: Session = Depends(get_session, scope="function")) -> dict:
     s.execute(select(1))
     return {"durum": "ok"}
+
+
+@app.get("/api/yayin-dosya/{token}")
+def publish_file(token: str):
+    """Instagram'ın gönderilen videoyu indirebilmesi için geçici bağlantı: tek videoya özel, gönderim sürerken ve
+    en fazla Ayarlar'daki süre kadar geçerli. Erişim çerezi gerektirmez (Instagram'ın sunucusu okur)."""
+    from fastapi.responses import FileResponse
+
+    from . import publish
+    path = publish.public_file(token)
+    if path is None:
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="video/mp4")
 
 
 @app.get("/g/{code}")
@@ -264,3 +278,4 @@ app.include_router(clip_routes.router)
 app.include_router(song_videos.router)
 app.include_router(production.router)
 app.include_router(runway_routes.router)
+app.include_router(publish_routes.router)

@@ -43,7 +43,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-  # Hafif işçi: yalnız kısa yapay zekâ işleri (fikir, akılda kalan sözler, viral format). Uzun bir video
+  # Hafif işçi: kısa işler (fikir, akılda kalan sözler, viral format, Instagram/TikTok gönderimi). Uzun bir video
   # üretilirken fikir isteği onun bitmesini beklemesin diye ayrı çalışır. Ek ücret yok.
   worker-hafif:
     build: { context: ., dockerfile: api/Dockerfile }
@@ -53,7 +53,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sefo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sefo}
       DATA_DIR: /data
-      WORKER_ISLER: sarki_fikir,akilda_kalan_sozler,viral_format_cikar
+      WORKER_ISLER: sarki_fikir,akilda_kalan_sozler,viral_format_cikar,instagram_gonder,tiktok_taslak
     volumes:
       - media_data:/data
     depends_on:
