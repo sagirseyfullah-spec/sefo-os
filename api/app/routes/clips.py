@@ -37,7 +37,7 @@ def _out(c: Clip, m: MediaFile | None) -> dict:
 
 
 @router.get("/kesitler")
-def list_clips(durum: str | None = "hazir", medya_id: int | None = None, kategori: str | None = None, s: Session = Depends(get_session)) -> dict:
+def list_clips(durum: str | None = "hazir", medya_id: int | None = None, kategori: str | None = None, s: Session = Depends(get_session, scope="function")) -> dict:
     stmt = select(Clip, MediaFile).join(MediaFile, MediaFile.id == Clip.media_id)
     if durum:
         stmt = stmt.where(Clip.status == durum)
@@ -56,7 +56,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/kesitler/{cid}/karar")
-def decide(cid: int, body: DecisionIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def decide(cid: int, body: DecisionIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     c = s.get(Clip, cid)
     if c is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -79,7 +79,7 @@ def clip_types() -> dict:
 
 
 @router.post("/kesitler/{cid}/kategori")
-def set_category(cid: int, body: CategoryIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def set_category(cid: int, body: CategoryIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     c = s.get(Clip, cid)
     if c is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -98,7 +98,7 @@ def _file(path: str | None, media_type: str, download_name: str | None = None) -
 
 
 @router.get("/kesitler/{cid}/video")
-def clip_video(cid: int, indir: bool = False, s: Session = Depends(get_session)) -> FileResponse:
+def clip_video(cid: int, indir: bool = False, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     c = s.get(Clip, cid)
     if c is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -106,7 +106,7 @@ def clip_video(cid: int, indir: bool = False, s: Session = Depends(get_session))
 
 
 @router.get("/kesitler/{cid}/kucuk-resim")
-def clip_thumb(cid: int, s: Session = Depends(get_session)) -> FileResponse:
+def clip_thumb(cid: int, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     c = s.get(Clip, cid)
     if c is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -114,7 +114,7 @@ def clip_thumb(cid: int, s: Session = Depends(get_session)) -> FileResponse:
 
 
 @router.post("/medya/{mid}/kesit-cikar")
-def start_extract(mid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def start_extract(mid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     m = s.get(MediaFile, mid)
     if m is None:
         raise HTTPException(404, "Video bulunamadı")

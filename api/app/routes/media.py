@@ -40,7 +40,7 @@ def _titles(s: Session) -> dict[int, str]:
 
 @router.get("")
 def list_media(q: str | None = None, yon: str | None = None, sarki_id: int | None = None, durum: str | None = None,
-               sayfa: int = 1, adet: int = 60, s: Session = Depends(get_session)) -> dict:
+               sayfa: int = 1, adet: int = 60, s: Session = Depends(get_session, scope="function")) -> dict:
     stmt = select(MediaFile)
     if q:
         like = f"%{q}%"
@@ -67,7 +67,7 @@ def _get(s: Session, mid: int) -> MediaFile:
 
 
 @router.get("/{mid}")
-def detail(mid: int, s: Session = Depends(get_session)) -> dict:
+def detail(mid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     m = _get(s, mid)
     job = s.scalar(select(Job).where(Job.type.in_(("video_hazirla", "drive_hazirla")), Job.payload["medya_id"].as_integer() == mid)
                    .order_by(Job.id.desc()).limit(1))
@@ -95,7 +95,7 @@ class MediaUpdate(BaseModel):
 
 
 @router.put("/{mid}")
-def update(mid: int, body: MediaUpdate, request: Request, s: Session = Depends(get_session)) -> dict:
+def update(mid: int, body: MediaUpdate, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     m = _get(s, mid)
     data = body.model_dump(exclude_unset=True, by_alias=False)
     if "sehir" in data:
@@ -121,7 +121,7 @@ def update(mid: int, body: MediaUpdate, request: Request, s: Session = Depends(g
 
 
 @router.post("/{mid}/yeniden-hazirla")
-def reprocess(mid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def reprocess(mid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     m = _get(s, mid)
     active = s.scalar(select(Job.id).where(Job.type.in_(("video_hazirla", "drive_hazirla")),
                                            Job.payload["medya_id"].as_integer() == mid, Job.status.in_(queue.ACTIVE)))
@@ -140,13 +140,13 @@ def _file(path: str | None, media_type: str) -> FileResponse:
 
 
 @router.get("/{mid}/onizleme")
-def preview(mid: int, s: Session = Depends(get_session)):
+def preview(mid: int, s: Session = Depends(get_session, scope="function")):
     """Hafif kopya. Orijinal dosya bu yolla sunulmaz."""
     return _file(_get(s, mid).proxy_path, "video/mp4")
 
 
 @router.get("/{mid}/kucuk-resim")
-def thumbnail(mid: int, s: Session = Depends(get_session)):
+def thumbnail(mid: int, s: Session = Depends(get_session, scope="function")):
     return _file(_get(s, mid).thumb_path, "image/jpeg")
 
 
@@ -155,7 +155,7 @@ class PrepareIn(BaseModel):
 
 
 @router.post("/hazirla")
-def prepare_many(body: PrepareIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def prepare_many(body: PrepareIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Drive'da listelenmiş (henüz indirilmemiş) videoları hazırlama kuyruğuna alır."""
     n = 0
     for m in s.scalars(select(MediaFile).where(MediaFile.id.in_(body.idler))):

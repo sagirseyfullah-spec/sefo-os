@@ -149,7 +149,7 @@ def _striking(song: Song) -> list[dict]:
 # ---- Kesit önerileri, dalga, kayıtlı kesitler ----
 
 @router.get("/sarkilar/{sid}/video-kesitleri")
-def segment_suggestions(sid: int, s: Session = Depends(get_session)) -> dict:
+def segment_suggestions(sid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _song(s, sid)
     cfg = _cfg(s)
     sync = s.get(LyricsSync, sid)
@@ -177,7 +177,7 @@ def segment_suggestions(sid: int, s: Session = Depends(get_session)) -> dict:
 
 
 @router.get("/sarkilar/{sid}/dalga")
-def song_waveform(sid: int, s: Session = Depends(get_session)) -> dict:
+def song_waveform(sid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     """Dalga editörü verisi: ses dalgası, vuruş/ölçü ızgarası, bölümler, senkron satırlar, kayıtlı kesitler."""
     song = _song(s, sid)
     audio = Path(song.master_path)
@@ -199,7 +199,7 @@ def song_waveform(sid: int, s: Session = Depends(get_session)) -> dict:
 
 
 @router.post("/sarkilar/{sid}/akilda-kalan-sozler")
-def find_striking(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def find_striking(sid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _song(s, sid)
     if concepts.ai_settings(s)["saglayici"] == "claude" and (not song.external_ai_allowed or song.is_unreleased):
         raise HTTPException(409, "Bu şarkı için dış servis (Claude) izni kapalı")
@@ -224,7 +224,7 @@ def _seg_out(g: SongSegment) -> dict:
 
 
 @router.get("/sarkilar/{sid}/kesitler")
-def list_segments(sid: int, s: Session = Depends(get_session)) -> list[dict]:
+def list_segments(sid: int, s: Session = Depends(get_session, scope="function")) -> list[dict]:
     _song(s, sid, ready=False)
     return [_seg_out(g) for g in s.scalars(select(SongSegment).where(SongSegment.song_id == sid).order_by(SongSegment.start))]
 
@@ -237,7 +237,7 @@ class SegmentIn(BaseModel):
 
 
 @router.post("/sarkilar/{sid}/kesitler")
-def add_segment(sid: int, body: SegmentIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def add_segment(sid: int, body: SegmentIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _song(s, sid)
     _check_len(s, body.baslangic, body.bitis, float(song.duration or 0))
     kind = body.tur if body.tur in (*segment.KINDS, "elle") else "elle"
@@ -251,7 +251,7 @@ def add_segment(sid: int, body: SegmentIn, request: Request, s: Session = Depend
 
 
 @router.patch("/kesitler/{gid}")
-def patch_segment(gid: int, body: SegmentIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def patch_segment(gid: int, body: SegmentIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     g = s.get(SongSegment, gid)
     if g is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -265,7 +265,7 @@ def patch_segment(gid: int, body: SegmentIn, request: Request, s: Session = Depe
 
 
 @router.delete("/kesitler/{gid}")
-def delete_segment(gid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def delete_segment(gid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     g = s.get(SongSegment, gid)
     if g is None:
         raise HTTPException(404, "Kesit bulunamadı")
@@ -285,7 +285,7 @@ class CreateIn(BaseModel):
 
 
 @router.post("/sarki-videolari")
-def create(body: CreateIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def create(body: CreateIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _song(s, body.sarki_id)
     if body.icerik_turu not in project.CONTENT_TYPES:
         raise HTTPException(422, "Bilinmeyen içerik türü")
@@ -307,7 +307,7 @@ def create(body: CreateIn, request: Request, s: Session = Depends(get_session)) 
 
 
 @router.get("/sarki-videolari")
-def list_videos(durum: str | None = None, sarki_id: int | None = None, s: Session = Depends(get_session)) -> dict:
+def list_videos(durum: str | None = None, sarki_id: int | None = None, s: Session = Depends(get_session, scope="function")) -> dict:
     stmt = select(SongVideo, Song).join(Song, Song.id == SongVideo.song_id)
     if durum:
         stmt = stmt.where(SongVideo.status.in_(durum.split(",")))
@@ -328,7 +328,7 @@ def list_videos(durum: str | None = None, sarki_id: int | None = None, s: Sessio
 
 
 @router.get("/sarki-videolari/{vid}")
-def get_video(vid: int, s: Session = Depends(get_session)) -> dict:
+def get_video(vid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     v = _get(s, vid)
     return _out(v, s.get(Song, v.song_id), s)
 
@@ -357,7 +357,7 @@ BUSY = ("fikir_hazirlaniyor",)
 
 
 @router.patch("/sarki-videolari/{vid}")
-def patch_video(vid: int, body: PatchIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def patch_video(vid: int, body: PatchIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     v = _get(s, vid)
     song = s.get(Song, v.song_id)
     fields = body.model_fields_set
@@ -415,7 +415,7 @@ class IdeaIn(BaseModel):
 
 
 @router.put("/sarki-videolari/{vid}/fikirler/{sira}")
-def edit_idea(vid: int, sira: int, body: IdeaIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def edit_idea(vid: int, sira: int, body: IdeaIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Fikri elle düzeltir (yapay zekâ çağrılmaz, ücretsiz)."""
     v = _get(s, vid)
     if v.status in BUSY:
@@ -434,7 +434,7 @@ def edit_idea(vid: int, sira: int, body: IdeaIn, request: Request, s: Session = 
 
 
 @router.post("/sarki-videolari/{vid}/fikirler")
-def add_manual_idea(vid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def add_manual_idea(vid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Kullanıcının kendi yazacağı boş bir fikir ekler ve seçer."""
     v = _get(s, vid)
     if v.status in BUSY:
@@ -458,7 +458,7 @@ class AskIn(BaseModel):
 
 
 @router.post("/sarki-videolari/{vid}/fikir")
-def ask_ideas(vid: int, body: AskIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def ask_ideas(vid: int, body: AskIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Yapay zekâdan fikir ister (yerel: ücretsiz; Claude: birkaç sent, bütçe limiti işten önce kontrol edilir)."""
     v = _get(s, vid)
     song = s.get(Song, v.song_id)
@@ -486,7 +486,7 @@ class PickIn(BaseModel):
 
 
 @router.post("/sarki-videolari/{vid}/fikir-sec")
-def pick_idea(vid: int, body: PickIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def pick_idea(vid: int, body: PickIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Eski uyumluluk: tek fikri seçer (yeni ekran PATCH secili kullanır)."""
     v = _get(s, vid)
     if body.sira >= len(v.ideas or []):
@@ -538,13 +538,13 @@ def _engine_errors(s: Session, wanted: dict[str, dict[int, int]]) -> None:
 
 
 @router.get("/uretim-motorlari")
-def engine_list(s: Session = Depends(get_session)) -> dict:
+def engine_list(s: Session = Depends(get_session, scope="function")) -> dict:
     """Üretim motorları ve Runway bütçe durumu (anahtar gösterilmez)."""
     return {"motorlar": engines.status(s), "runway_butce": engines.budget(s)}
 
 
 @router.post("/sarki-videolari/{vid}/maliyet")
-def estimate_cost(vid: int, body: EstimateIn, s: Session = Depends(get_session)) -> dict:
+def estimate_cost(vid: int, body: EstimateIn, s: Session = Depends(get_session, scope="function")) -> dict:
     """Başlatmadan önce özet: motor başına adet ve Runway'in tahmini tutarı. Hiçbir ücretli işlem yapmaz."""
     v = _get(s, vid)
     ideas = [concepts.normalize_idea(x) for x in (v.ideas or [])]
@@ -586,7 +586,7 @@ def _new_items(s: Session, batch: ProductionBatch, entries: list[tuple[int | Non
 
 
 @router.post("/sarki-videolari/{vid}/uret")
-def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Seçili fikirlerin her biri için (istenen adet kadar) ayrı video üretimi başlatır: bir üretim partisi.
     Aynı istek anahtarıyla ikinci kez gelirse yeni parti açılmaz (çift tıklama). Telifsiz görüntülerle üretim ücretsizdir."""
     if body.istek_anahtari:
@@ -647,7 +647,7 @@ def produce(vid: int, body: ProduceIn, request: Request, s: Session = Depends(ge
 
 
 @router.delete("/sarki-videolari/{vid}")
-def delete_video(vid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def delete_video(vid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Taslağı siler. Üretilmiş videolar silinmez (Onay Merkezi'nde kalır)."""
     v = _get(s, vid)
     if v.status in BUSY:
@@ -677,7 +677,7 @@ def _item(s: Session, iid: int) -> ProductionItem:
 
 @router.get("/uretimler")
 def list_items(durum: str | None = None, sarki_id: int | None = None, proje_id: int | None = None, arac: str | None = None,
-               icerik_turu: str | None = None, limit: int = 200, s: Session = Depends(get_session)) -> dict:
+               icerik_turu: str | None = None, limit: int = 200, s: Session = Depends(get_session, scope="function")) -> dict:
     stmt = select(ProductionItem, Song.title).join(Song, Song.id == ProductionItem.song_id)
     if durum:
         stmt = stmt.where(ProductionItem.status.in_(durum.split(",")))
@@ -697,7 +697,7 @@ def list_items(durum: str | None = None, sarki_id: int | None = None, proje_id: 
 
 
 @router.get("/uretimler/{iid}")
-def get_item(iid: int, s: Session = Depends(get_session)) -> dict:
+def get_item(iid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     it = _item(s, iid)
     song = s.get(Song, it.song_id)
     return _item_out(it, song.title if song else None, _job(s, "uretim_ogesi", "item_id", iid))
@@ -710,7 +710,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/uretimler/{iid}/karar")
-def decide_item(iid: int, body: DecisionIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def decide_item(iid: int, body: DecisionIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     it = _item(s, iid)
     if it.status not in ("hazir", "onaylandi", "reddedildi") or not it.output_path:
         raise HTTPException(409, "Video henüz hazır değil")
@@ -723,7 +723,7 @@ def decide_item(iid: int, body: DecisionIn, request: Request, s: Session = Depen
 
 
 @router.post("/uretimler/{iid}/onaya-gonder")
-def send_to_review(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def send_to_review(iid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Kalite kontrolden kalan (Elenenler) videoyu yine de Onay Merkezi'ne gönderir."""
     it = _item(s, iid)
     if it.status != "elendi" or not it.output_path:
@@ -759,7 +759,7 @@ def retry_runway(s: Session, it: ProductionItem, approved: float | None) -> floa
 
 
 @router.get("/uretimler/{iid}/tekrar-maliyet")
-def retry_cost(iid: int, s: Session = Depends(get_session)) -> dict:
+def retry_cost(iid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     """Yeniden üretmenin tahmini Runway tutarı (ücretsiz hesap)."""
     it = _item(s, iid)
     if it.engine != "runway":
@@ -773,7 +773,7 @@ def retry_cost(iid: int, s: Session = Depends(get_session)) -> dict:
 
 
 @router.post("/uretimler/{iid}/iptal")
-def cancel_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def cancel_item(iid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     it = _item(s, iid)
     if it.status not in ("sirada", "uretiliyor"):
         raise HTTPException(409, "Yalnızca sırada ya da üretilmekte olan videolar iptal edilebilir")
@@ -783,7 +783,7 @@ def cancel_item(iid: int, request: Request, s: Session = Depends(get_session)) -
 
 
 @router.post("/uretimler/{iid}/tekrar")
-def retry_item(iid: int, request: Request, onay_usd: float | None = None, s: Session = Depends(get_session)) -> dict:
+def retry_item(iid: int, request: Request, onay_usd: float | None = None, s: Session = Depends(get_session, scope="function")) -> dict:
     """Başarısız ya da iptal edilen videoyu yeniden üretir; bitmiş (ör. reddedilmiş) videodan aynı fikirle yeni bir varyasyon üretir."""
     it = _item(s, iid)
     if it.status in ("sirada", "uretiliyor"):
@@ -823,7 +823,7 @@ def retry_item(iid: int, request: Request, onay_usd: float | None = None, s: Ses
 
 
 @router.delete("/uretimler/{iid}")
-def delete_item(iid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def delete_item(iid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     it = _item(s, iid)
     if it.status in ("sirada", "uretiliyor"):
         raise HTTPException(409, "Önce iptal edin")
@@ -839,13 +839,13 @@ def delete_item(iid: int, request: Request, s: Session = Depends(get_session)) -
 
 
 @router.get("/uretimler/{iid}/video")
-def item_video(iid: int, indir: bool = False, s: Session = Depends(get_session)) -> FileResponse:
+def item_video(iid: int, indir: bool = False, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     it = _item(s, iid)
     return _file(it.output_path, "video/mp4", f"sefo_video_{iid}.mp4" if indir else None)
 
 
 @router.get("/uretimler/{iid}/kucuk-resim")
-def item_thumb(iid: int, s: Session = Depends(get_session)) -> FileResponse:
+def item_thumb(iid: int, s: Session = Depends(get_session, scope="function")) -> FileResponse:
     return _file(_item(s, iid).thumb_path, "image/jpeg")
 
 
@@ -864,7 +864,7 @@ class PreviewIn(BaseModel):
 
 
 @router.post("/soz-stilleri/onizleme")
-def style_preview(body: PreviewIn, s: Session = Depends(get_session)) -> Response:
+def style_preview(body: PreviewIn, s: Session = Depends(get_session, scope="function")) -> Response:
     """Stilin telefonda nasıl görüneceğini gösteren tek kare (ücretsiz, sunucuda)."""
     rc = settings_store.get_section(s, "render")
     safe = settings_store.get_section(s, "guvenli_alan")
@@ -895,7 +895,7 @@ def _fmt(f: ViralFormat) -> dict:
 
 
 @router.get("/viral-formatlar")
-def list_formats(s: Session = Depends(get_session)) -> list[dict]:
+def list_formats(s: Session = Depends(get_session, scope="function")) -> list[dict]:
     return [_fmt(f) for f in s.scalars(select(ViralFormat).order_by(ViralFormat.id.desc()))]
 
 
@@ -910,7 +910,7 @@ class FormatIn(BaseModel):
 
 
 @router.post("/viral-formatlar")
-def add_format(body: FormatIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def add_format(body: FormatIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     if body.claude and len(body.not_.strip()) < 10:
         raise HTTPException(422, "Yapay zekânın formatı çıkarabilmesi için videoyu birkaç cümleyle anlatın")
     if not body.claude and not body.ad.strip():
@@ -935,7 +935,7 @@ class FormatPatch(BaseModel):
 
 
 @router.patch("/viral-formatlar/{fid}")
-def patch_format(fid: int, body: FormatPatch, request: Request, s: Session = Depends(get_session)) -> dict:
+def patch_format(fid: int, body: FormatPatch, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     f = s.get(ViralFormat, fid)
     if f is None:
         raise HTTPException(404, "Format bulunamadı")
@@ -948,7 +948,7 @@ def patch_format(fid: int, body: FormatPatch, request: Request, s: Session = Dep
 
 
 @router.delete("/viral-formatlar/{fid}")
-def delete_format(fid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def delete_format(fid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     f = s.get(ViralFormat, fid)
     if f is None:
         raise HTTPException(404, "Format bulunamadı")

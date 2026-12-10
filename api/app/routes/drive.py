@@ -24,7 +24,7 @@ def _job(s: Session) -> dict | None:
 
 
 @router.get("")
-def status(s: Session = Depends(get_session)) -> dict:
+def status(s: Session = Depends(get_session, scope="function")) -> dict:
     info = drive.load_credentials()
     counts = dict(s.execute(select(MediaFile.status, func.count()).where(MediaFile.source == "drive")
                             .group_by(MediaFile.status)).all())
@@ -44,7 +44,7 @@ class CredIn(BaseModel):
 
 
 @router.put("/kimlik")
-def set_credentials(body: CredIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def set_credentials(body: CredIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     try:
         info = drive.validate_credentials(body.json_metin)
         drive._token_cache.pop(info["client_email"], None)
@@ -57,7 +57,7 @@ def set_credentials(body: CredIn, request: Request, s: Session = Depends(get_ses
 
 
 @router.delete("/kimlik")
-def remove_credentials(request: Request, s: Session = Depends(get_session)) -> dict:
+def remove_credentials(request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     drive.delete_credentials()
     audit(s, request, "drive_baglanti_kaldirildi", {})
     return {"ok": True}
@@ -68,7 +68,7 @@ class FolderIn(BaseModel):
 
 
 @router.post("/klasorler")
-def add_folder(body: FolderIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def add_folder(body: FolderIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     try:
         fid = drive.parse_folder_id(body.baglanti)
     except drive.DriveError as e:
@@ -93,7 +93,7 @@ def add_folder(body: FolderIn, request: Request, s: Session = Depends(get_sessio
 
 
 @router.delete("/klasorler/{fid}")
-def remove_folder(fid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def remove_folder(fid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     f = s.get(DriveFolder, fid)
     if f is None:
         raise HTTPException(404, "Klasör bulunamadı")
@@ -103,7 +103,7 @@ def remove_folder(fid: int, request: Request, s: Session = Depends(get_session))
 
 
 @router.post("/tara")
-def start_scan(request: Request, s: Session = Depends(get_session)) -> dict:
+def start_scan(request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     if not drive.load_credentials():
         raise HTTPException(409, "Önce Google servis hesabı anahtarını yükleyin")
     if not s.scalar(select(DriveFolder.id).limit(1)):

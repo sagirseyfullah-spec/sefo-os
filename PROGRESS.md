@@ -105,6 +105,11 @@ Plan: `docs/GELISTIRME_PLANI_V2.md`.
 - Drive bağlandı (sunucuda, kullanıcı), 120 video sıraya alındı.
 - Yeni düzen: Drive'dan alma ayrı işçide (`worker-drive`), kesim ana işçide; ikisi aynı anda çalışır. Kesilmeyi bekleyen video sayısı Ayarlar → Drive → "toplu alım sınırı"na (30) ulaşınca yeni video alınmaz, kesildikçe devam eder.
 
+## Site kilitlenmesi düzeltildi (2026-12-10)
+- Belirti: Onay Merkezi'nde videolar açılmıyor, site donuyor. API kaydı: "QueuePool limit of size 5 overflow 10 reached".
+- Neden: veritabanı oturumu (FastAPI yield bağımlılığı, varsayılan kapsam) yanıt tamamen gönderilene kadar açık kalıyordu. Duraklatılan/yarım bırakılan video akışları bağlantıları tutup 15'lik havuzu tüketti.
+- Çözüm: tüm `Depends(get_session)` → `scope="function"` (oturum yanıt gönderilmeden kapanır). Deneyle doğrulandı: 5 takılı akışta eski hali 5 bağlantı tuttu, yenisi 0. 104 test geçti.
+
 ## Kalan işler
 1. Yerel yapay zekâyı sunucuda gerçek modelle denemek (yukarıda).
 2. Kullanıcının Yol 2 denemelerinden gelen düzeltme notları. Kullanıcı notlarını topluca gönderecek; önce liste halinde geri yazılıp onay alınacak.

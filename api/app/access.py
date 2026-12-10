@@ -53,7 +53,7 @@ def link_for(code: str) -> str:
     return f"{env().public_url.rstrip('/')}/g/{code}"
 
 
-def require_access(request: Request, s: Session = Depends(get_session)) -> None:
+def require_access(request: Request, s: Session = Depends(get_session, scope="function")) -> None:
     """Geçerli erişim çerezi yoksa sayfa yokmuş gibi 404 döner (adresin varlığı belli olmasın)."""
     if not is_valid(s, request.cookies.get(COOKIE_NAME)):
         raise HTTPException(status_code=404)

@@ -40,7 +40,7 @@ def _summary(song: Song) -> dict:
 
 
 @router.get("")
-def list_songs(q: str | None = None, s: Session = Depends(get_session)) -> list[dict]:
+def list_songs(q: str | None = None, s: Session = Depends(get_session, scope="function")) -> list[dict]:
     stmt = select(Song).order_by(Song.title)
     if q:
         stmt = stmt.where(Song.title.ilike(f"%{q}%"))
@@ -60,7 +60,7 @@ def _get(s: Session, sid: int) -> Song:
 
 
 @router.get("/{sid}")
-def detail(sid: int, s: Session = Depends(get_session)) -> dict:
+def detail(sid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _get(s, sid)
     sections = s.scalars(select(SongSection).where(SongSection.song_id == sid).order_by(SongSection.start))
     lyr = s.get(Lyrics, sid)
@@ -86,7 +86,7 @@ class SongUpdate(BaseModel):
 
 
 @router.put("/{sid}")
-def update(sid: int, body: SongUpdate, request: Request, s: Session = Depends(get_session)) -> dict:
+def update(sid: int, body: SongUpdate, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _get(s, sid)
     corrected = set(song.corrected or [])
     changes = body.model_dump(exclude_none=True)
@@ -126,7 +126,7 @@ class SectionIn(BaseModel):
 
 
 @router.put("/{sid}/bolumler")
-def set_sections(sid: int, body: list[SectionIn], request: Request, s: Session = Depends(get_session)) -> dict:
+def set_sections(sid: int, body: list[SectionIn], request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _get(s, sid)
     dur = float(song.duration or 0)
     items = sorted(body, key=lambda x: x.baslangic)
@@ -148,7 +148,7 @@ class LyricsIn(BaseModel):
 
 
 @router.put("/{sid}/sozler")
-def set_lyrics(sid: int, body: LyricsIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def set_lyrics(sid: int, body: LyricsIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     _get(s, sid)
     lyr = s.get(Lyrics, sid)
     text = body.metin.replace("\r\n", "\n").strip()
@@ -161,7 +161,7 @@ def set_lyrics(sid: int, body: LyricsIn, request: Request, s: Session = Depends(
 
 
 @router.post("/{sid}/yeniden-analiz")
-def reanalyze(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def reanalyze(sid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _get(s, sid)
     job = _latest_job(s, sid)
     if job and job.status in queue.ACTIVE:
@@ -173,7 +173,7 @@ def reanalyze(sid: int, request: Request, s: Session = Depends(get_session)) -> 
 
 
 @router.post("/{sid}/yz-bolumlerine-don")
-def reset_sections(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def reset_sections(sid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Elle düzeltilmiş bölümleri bırakıp son yapay zekâ tahminine döner."""
     song = _get(s, sid)
     guess = (song.analysis or {}).get("bolum_tahmini") or []
@@ -186,7 +186,7 @@ def reset_sections(sid: int, request: Request, s: Session = Depends(get_session)
 
 
 @router.get("/{sid}/ses")
-def audio(sid: int, s: Session = Depends(get_session)):
+def audio(sid: int, s: Session = Depends(get_session, scope="function")):
     """Çalışma kopyası (dinleme için). Orijinal WAV hiçbir zaman bu yolla sunulmaz."""
     song = _get(s, sid)
     if not song.working_path or not Path(song.working_path).exists():
@@ -204,7 +204,7 @@ def _job_dict(job: Job | None) -> dict | None:
 
 
 @router.get("/{sid}/senkron")
-def get_sync(sid: int, s: Session = Depends(get_session)) -> dict:
+def get_sync(sid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     _get(s, sid)
     lyr = s.get(Lyrics, sid)
     text = lyr.text if lyr else ""
@@ -225,7 +225,7 @@ def get_sync(sid: int, s: Session = Depends(get_session)) -> dict:
 
 
 @router.post("/{sid}/senkron/otomatik")
-def start_sync(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def start_sync(sid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _get(s, sid)
     lyr = s.get(Lyrics, sid)
     if not lyr or not parse_lines(lyr.text):
@@ -246,7 +246,7 @@ class SyncLine(BaseModel):
 
 
 @router.put("/{sid}/senkron")
-def save_sync(sid: int, body: list[SyncLine], request: Request, s: Session = Depends(get_session)) -> dict:
+def save_sync(sid: int, body: list[SyncLine], request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     song = _get(s, sid)
     lyr = s.get(Lyrics, sid)
     text = lyr.text if lyr else ""
@@ -270,7 +270,7 @@ def save_sync(sid: int, body: list[SyncLine], request: Request, s: Session = Dep
 
 
 @router.post("/{sid}/senkron/yz-ye-don")
-def reset_sync(sid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def reset_sync(sid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     _get(s, sid)
     row = s.get(LyricsSync, sid)
     lyr = s.get(Lyrics, sid)

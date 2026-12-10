@@ -202,3 +202,12 @@ def test_drive_batch_waits_while_many_clips_pending(code):
         s.execute(text("UPDATE jobs SET status='succeeded' WHERE type='kesit_cikar' AND status='running'"))
     with session_scope() as s:
         assert queue.claim_next(s, ["drive_hazirla"], worker._drive_gate(s, ["drive_hazirla"], None)).id == d
+
+
+def test_db_session_released_before_response_is_sent():
+    """Video oynatılırken (yanıt akarken) veritabanı bağlantısı tutulmamalı; yoksa duraklatılan videolar bağlantıları
+    tüketir ve site kilitlenir. Her oturum bağımlılığı yanıttan önce kapanmalı."""
+    import re
+    from pathlib import Path
+    for p in Path("app").rglob("*.py"):
+        assert not re.search(r"Depends\(get_session\)", p.read_text()), p

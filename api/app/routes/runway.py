@@ -34,14 +34,14 @@ def _spend(s: Session, limit: int = 100) -> list[dict]:
 
 
 @router.get("")
-def overview(s: Session = Depends(get_session)) -> dict:
+def overview(s: Session = Depends(get_session, scope="function")) -> dict:
     cfg = engines.runway_cfg(s)
     return {"anahtar_var": runway.configured(), "acik": bool(cfg.get("acik", False)), "butce": engines.budget(s),
             "modeller": [{"id": k, **v} for k, v in runway.MODELS.items()], "harcamalar": _spend(s)}
 
 
 @router.post("/baglanti-testi")
-def connection_test(request: Request, s: Session = Depends(get_session)) -> dict:
+def connection_test(request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Anahtarın çalıştığını, kredi bakiyesini ve hesabın kullanabildiği modelleri gösterir (ücretsiz)."""
     try:
         org = runway.organization()
@@ -56,7 +56,7 @@ def connection_test(request: Request, s: Session = Depends(get_session)) -> dict
 
 
 @router.post("/fiyatlari-guncelle")
-def refresh_prices(request: Request, s: Session = Depends(get_session)) -> dict:
+def refresh_prices(request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Kullandığımız modellerin fiyatlarını Runway'in model kataloğundan okuyup ayarlara yazar (ücretsiz)."""
     try:
         cat = runway.catalog()

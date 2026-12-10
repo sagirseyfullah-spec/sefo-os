@@ -35,13 +35,13 @@ app = FastAPI(title="SEFO OS", lifespan=lifespan, docs_url=None, redoc_url=None,
 # ---------------------------------------------------------------- erişimsiz uç noktalar
 
 @app.get("/api/saglik")
-def health(s: Session = Depends(get_session)) -> dict:
+def health(s: Session = Depends(get_session, scope="function")) -> dict:
     s.execute(select(1))
     return {"durum": "ok"}
 
 
 @app.get("/g/{code}")
-def enter(code: str, s: Session = Depends(get_session)):
+def enter(code: str, s: Session = Depends(get_session, scope="function")):
     """Gizli bağlantı: geçerliyse erişim çerezini yazar ve ana sayfaya yönlendirir."""
     if not access.is_valid(s, code):
         raise HTTPException(status_code=404)
@@ -73,7 +73,7 @@ def access_check() -> dict:
 
 
 @api.post("/erisim/yenile")
-def access_rotate(request: Request, s: Session = Depends(get_session)):
+def access_rotate(request: Request, s: Session = Depends(get_session, scope="function")):
     """Yeni gizli bağlantı üretir. Eski bağlantı ve onunla açılmış tüm tarayıcılar hemen geçersiz olur.
     Yeni bağlantıyla bu tarayıcıya da yeni çerez yazılır."""
     code = access.rotate_code(s)
@@ -87,7 +87,7 @@ def access_rotate(request: Request, s: Session = Depends(get_session)):
 # ---- Ayarlar
 
 @api.get("/ayarlar")
-def settings_list(s: Session = Depends(get_session)) -> dict:
+def settings_list(s: Session = Depends(get_session, scope="function")) -> dict:
     labels = settings_store.section_labels()
     sections: dict[str, dict] = {}
     for row in s.scalars(select(AppSetting).order_by(AppSetting.section, AppSetting.key)):
@@ -102,7 +102,7 @@ class SettingUpdate(BaseModel):
 
 
 @api.put("/ayarlar/{key}")
-def settings_update(key: str, body: SettingUpdate, request: Request, s: Session = Depends(get_session)) -> dict:
+def settings_update(key: str, body: SettingUpdate, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     row = s.get(AppSetting, key)
     if row is None:
         raise HTTPException(404, "Böyle bir ayar yok")
@@ -138,12 +138,12 @@ def _preset_out(p: StylePreset) -> dict:
 
 
 @api.get("/stiller")
-def presets_list(s: Session = Depends(get_session)) -> list[dict]:
+def presets_list(s: Session = Depends(get_session, scope="function")) -> list[dict]:
     return [_preset_out(p) for p in s.scalars(select(StylePreset).order_by(StylePreset.kind, StylePreset.id))]
 
 
 @api.post("/stiller")
-def presets_create(body: PresetIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def presets_create(body: PresetIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     p = StylePreset(name=body.name, kind=body.kind, params=body.params)
     s.add(p)
     s.flush()
@@ -152,7 +152,7 @@ def presets_create(body: PresetIn, request: Request, s: Session = Depends(get_se
 
 
 @api.put("/stiller/{pid}")
-def presets_update(pid: int, body: PresetIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def presets_update(pid: int, body: PresetIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     p = s.get(StylePreset, pid)
     if p is None:
         raise HTTPException(404)
@@ -162,7 +162,7 @@ def presets_update(pid: int, body: PresetIn, request: Request, s: Session = Depe
 
 
 @api.delete("/stiller/{pid}")
-def presets_delete(pid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def presets_delete(pid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     p = s.get(StylePreset, pid)
     if p is None:
         raise HTTPException(404)
@@ -186,7 +186,7 @@ def _job_out(j: Job) -> dict:
 
 
 @api.get("/isler")
-def jobs_list(durum: str | None = None, limit: int = 50, s: Session = Depends(get_session)) -> dict:
+def jobs_list(durum: str | None = None, limit: int = 50, s: Session = Depends(get_session, scope="function")) -> dict:
     q = select(Job).order_by(Job.id.desc()).limit(min(limit, 200))
     if durum:
         q = q.where(Job.status == durum)
@@ -200,7 +200,7 @@ class JobIn(BaseModel):
 
 
 @api.post("/isler")
-def jobs_create(body: JobIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def jobs_create(body: JobIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     if body.tur not in HANDLERS:
         raise HTTPException(422, "Bilinmeyen iş türü")
     j = queue.enqueue(s, body.tur, body.veri, created_by=_actor(request))
@@ -216,7 +216,7 @@ def _get_job(s: Session, jid: int) -> Job:
 
 
 @api.post("/isler/{jid}/iptal")
-def jobs_cancel(jid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def jobs_cancel(jid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     j = _get_job(s, jid)
     if j.status not in queue.ACTIVE:
         raise HTTPException(409, "Bu iş zaten bitmiş")
@@ -226,7 +226,7 @@ def jobs_cancel(jid: int, request: Request, s: Session = Depends(get_session)) -
 
 
 @api.post("/isler/{jid}/tekrar")
-def jobs_retry(jid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def jobs_retry(jid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     j = _get_job(s, jid)
     if j.status not in ("failed", "cancelled"):
         raise HTTPException(409, "Yalnızca başarısız ya da iptal edilmiş işler tekrar denenebilir")
@@ -238,7 +238,7 @@ def jobs_retry(jid: int, request: Request, s: Session = Depends(get_session)) ->
 # ---- Bütçe
 
 @api.get("/butce")
-def budget(s: Session = Depends(get_session)) -> dict:
+def budget(s: Session = Depends(get_session, scope="function")) -> dict:
     recent = s.scalars(select(CostEntry).order_by(CostEntry.id.desc()).limit(100))
     return {
         "ozet": costs.summary(s),
@@ -250,7 +250,7 @@ def budget(s: Session = Depends(get_session)) -> dict:
 # ---- İşlem günlüğü
 
 @api.get("/gunluk")
-def audit(limit: int = 100, s: Session = Depends(get_session)) -> list[dict]:
+def audit(limit: int = 100, s: Session = Depends(get_session, scope="function")) -> list[dict]:
     rows = s.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(min(limit, 500)))
     return [{"kim": r.actor, "islem": r.action, "detay": r.detail, "tarih": r.created_at.isoformat()} for r in rows]
 

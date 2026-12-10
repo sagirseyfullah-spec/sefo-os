@@ -51,7 +51,7 @@ def _get(s: Session, uid: str, lock: bool = False) -> Upload:
 
 
 @router.post("")
-def start(body: UploadIn, request: Request, s: Session = Depends(get_session)) -> dict:
+def start(body: UploadIn, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     if body.tur not in ALLOWED:
         raise HTTPException(422, "Bu tür dosya henüz yüklenemiyor")
     ext = Path(body.dosya_adi).suffix.lower()
@@ -68,12 +68,12 @@ def start(body: UploadIn, request: Request, s: Session = Depends(get_session)) -
 
 
 @router.get("/{uid}")
-def status(uid: str, s: Session = Depends(get_session)) -> dict:
+def status(uid: str, s: Session = Depends(get_session, scope="function")) -> dict:
     return _out(_get(s, uid))
 
 
 @router.put("/{uid}")
-async def chunk(uid: str, baslangic: int, request: Request, s: Session = Depends(get_session)) -> dict:
+async def chunk(uid: str, baslangic: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     u = _get(s, uid, lock=True)
     if u.status != "yukleniyor":
         raise HTTPException(409, "Bu yükleme kapanmış")
@@ -96,7 +96,7 @@ async def chunk(uid: str, baslangic: int, request: Request, s: Session = Depends
 
 
 @router.post("/{uid}/tamamla")
-def finish(uid: str, request: Request, s: Session = Depends(get_session)) -> dict:
+def finish(uid: str, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     u = _get(s, uid, lock=True)
     if u.status == "tamam":
         return _out(u)

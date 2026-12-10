@@ -67,7 +67,7 @@ def _batch_out(b: ProductionBatch, c: Counter, song: str | None, ideas: list[dic
 
 
 @router.get("/uretim-partileri")
-def list_batches(limit: int = 30, sarki_id: int | None = None, s: Session = Depends(get_session)) -> dict:
+def list_batches(limit: int = 30, sarki_id: int | None = None, s: Session = Depends(get_session, scope="function")) -> dict:
     q = select(ProductionBatch, Song.title).join(Song, Song.id == ProductionBatch.song_id)
     if sarki_id:
         q = q.where(ProductionBatch.song_id == sarki_id)
@@ -96,7 +96,7 @@ def _batch(s: Session, bid: int) -> ProductionBatch:
 
 
 @router.get("/uretim-partileri/{bid}")
-def get_batch(bid: int, s: Session = Depends(get_session)) -> dict:
+def get_batch(bid: int, s: Session = Depends(get_session, scope="function")) -> dict:
     b = _batch(s, bid)
     song = s.get(Song, b.song_id)
     v = s.get(SongVideo, b.project_id) if b.project_id else None
@@ -109,7 +109,7 @@ def get_batch(bid: int, s: Session = Depends(get_session)) -> dict:
 
 
 @router.post("/uretim-partileri/{bid}/iptal")
-def cancel_batch(bid: int, request: Request, s: Session = Depends(get_session)) -> dict:
+def cancel_batch(bid: int, request: Request, s: Session = Depends(get_session, scope="function")) -> dict:
     """Partideki sırada bekleyen ve üretilmekte olan tüm videoları iptal eder. Bitmiş videolara dokunmaz."""
     _batch(s, bid)
     n = 0
@@ -121,7 +121,7 @@ def cancel_batch(bid: int, request: Request, s: Session = Depends(get_session)) 
 
 
 @router.post("/uretim-partileri/{bid}/hatalilari-tekrar")
-def retry_failed(bid: int, request: Request, onay_usd: float | None = None, s: Session = Depends(get_session)) -> dict:
+def retry_failed(bid: int, request: Request, onay_usd: float | None = None, s: Session = Depends(get_session, scope="function")) -> dict:
     """Partide hata veren videoları yeniden sıraya alır. Runway videolarında yalnızca eksik sahneler yeniden üretilir;
     ek tutar varsa önce onay istenir (onay_usd)."""
     _batch(s, bid)
@@ -155,7 +155,7 @@ def _rate(c: Counter) -> dict:
 
 
 @router.get("/istatistik/uretim")
-def production_stats(sarki_id: int | None = None, s: Session = Depends(get_session)) -> dict:
+def production_stats(sarki_id: int | None = None, s: Session = Depends(get_session, scope="function")) -> dict:
     """Üretim ve onay istatistikleri. Yalnızca gerçek kayıtlardan hesaplanır (yayın performansı burada yok)."""
     q = select(ProductionItem, Song.title).join(Song, Song.id == ProductionItem.song_id)
     if sarki_id:
@@ -202,5 +202,5 @@ def production_stats(sarki_id: int | None = None, s: Session = Depends(get_sessi
 
 
 @router.get("/onay/red-nedenleri")
-def reject_reasons(s: Session = Depends(get_session)) -> dict:
+def reject_reasons(s: Session = Depends(get_session, scope="function")) -> dict:
     return {"nedenler": settings_store.get(s, "onay.red_nedenleri", [])}
