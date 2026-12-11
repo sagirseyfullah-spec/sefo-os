@@ -80,12 +80,13 @@ def history(s: Session = S) -> list[dict]:
 
 class TokenIn(BaseModel):
     anahtar: str = Field(min_length=20, max_length=1000)
+    hesap_id: str | None = Field(default=None, pattern=r"^[0-9]{5,30}$")
 
 
 @router.post("/instagram/baglan")
 def ig_connect(body: TokenIn, request: Request, s: Session = S) -> dict:
     try:
-        st = publish.ig_connect(body.anahtar)
+        st = publish.ig_connect(body.anahtar, body.hesap_id)
     except publish.PublishError as e:
         raise HTTPException(422, str(e)) from e
     audit(s, request, "instagram_baglandi", {"kullanici": st.get("kullanici")})

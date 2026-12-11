@@ -216,3 +216,47 @@ def test_no_automatic_publishing_anywhere():
     # request_publish yalnızca Yayın Merkezi'nin "gönder" ucundan çağrılır
     callers = [str(p) for p in Path("app").rglob("*.py") if "request_publish(" in p.read_text()]
     assert sorted(callers) == ["app/publish.py", "app/routes/publish.py"], callers
+
+
+def test_instagram_unified_login_system_user_token(c, clip, monkeypatch):  # noqa: F811
+    """Yeni Meta uygulamaları: sistem kullanıcısı anahtarı (süresiz), graph.facebook.com, hesap assigned_instagram_accounts."""
+    ok, _ = clip
+    seen = []
+
+    def fake_get(url, params=None, timeout=None, **k):
+        seen.append(url)
+        if url.endswith("/me/assigned_instagram_accounts"):
+            return R(200, {"data": [{"id": "17841", "username": "sefo"}]})
+        if url.endswith("/C9"):
+            return R(200, {"status_code": "FINISHED"})
+        if url.endswith("/M9"):
+            return R(200, {"permalink": "https://www.instagram.com/reel/x/"})
+        return R(400, {"error": {"message": "yok"}})
+    posts = []
+
+    def fake_post(url, data=None, timeout=None, **k):
+        posts.append(url)
+        return R(200, {"id": "C9" if url.endswith("/media") else "M9"})
+    monkeypatch.setattr(publish.requests, "get", fake_get)
+    monkeypatch.setattr(publish.requests, "post", fake_post)
+    monkeypatch.setattr(publish.time, "sleep", lambda *_: None)
+    st = c.post("/api/yayin/instagram/baglan", json={"anahtar": "EAAB" + "y" * 60}).json()
+    assert st["kullanici"] == "sefo" and st["suresiz"] is True
+    assert seen[0].startswith("https://graph.facebook.com/v27.0/")
+    assert publish.ig_refresh(force=True) is False             # süresiz anahtar yenilenmez
+    _on(instagram_acik=True)
+    assert c.post("/api/yayin/gonder", json={"tur": "kesit", "id": ok, "platform": "instagram"}).status_code == 200
+    assert worker.run_one()
+    assert posts == ["https://graph.facebook.com/v27.0/17841/media", "https://graph.facebook.com/v27.0/17841/media_publish"]
+
+
+def test_instagram_unified_login_page_fallback_and_many_accounts(c, monkeypatch):  # noqa: F811
+    def fake_get(url, params=None, timeout=None, **k):
+        if url.endswith("/assigned_instagram_accounts"):
+            return R(400, {"error": {"message": "desteklenmiyor"}})
+        return R(200, {"data": [{"instagram_business_account": {"id": "178411", "username": "sefo"}},
+                                {"instagram_business_account": {"id": "178412", "username": "baska"}}, {"id": "sayfa"}]})
+    monkeypatch.setattr(publish.requests, "get", fake_get)
+    r = c.post("/api/yayin/instagram/baglan", json={"anahtar": "EAAB" + "y" * 60})
+    assert r.status_code == 422 and "@sefo" in r.json()["detail"] and "@baska" in r.json()["detail"]
+    assert c.post("/api/yayin/instagram/baglan", json={"anahtar": "EAAB" + "y" * 60, "hesap_id": "178411"}).json()["kullanici"] == "sefo"

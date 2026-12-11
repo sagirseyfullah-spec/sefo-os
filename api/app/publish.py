@@ -29,6 +29,7 @@ from .jobs.handlers import Context, PermanentError, handler
 from .models import Clip, ProductionItem, Publication, SystemSecret
 
 IG_BASE = "https://graph.instagram.com"
+FB_BASE = "https://graph.facebook.com"
 TT_BASE = "https://open.tiktokapis.com"
 TT_AUTH = "https://www.tiktok.com/v2/auth/authorize/"
 ACTIVE = ("sirada", "gonderiliyor", "gonderildi")
@@ -91,27 +92,66 @@ def _err_text(r: requests.Response) -> str:
 # ---------------------------------------------------------------- Instagram
 
 def ig_version() -> str:
-    return str(cfg().get("instagram_api_surumu", "v25.0")).strip() or "v25.0"
+    return str(cfg().get("instagram_api_surumu", "v27.0")).strip() or "v27.0"
 
 
-def ig_connect(token: str) -> dict:
-    """Uygulama panelinde üretilen erişim anahtarıyla bağlanır; hesabı doğrular ve kaydeder."""
+def _ig_base(info: dict | None) -> str:
+    return (info or {}).get("host") or IG_BASE
+
+
+def ig_connect(token: str, account_id: str | None = None) -> dict:
+    """Meta panelinde üretilen erişim anahtarıyla bağlanır; Instagram hesabını bulur ve kaydeder.
+
+    İki anahtar türü desteklenir:
+    - Unified login / Facebook Login for Business (yeni uygulamalar): sistem kullanıcısı anahtarı, süresiz.
+      graph.facebook.com; hesap /me/assigned_instagram_accounts (ya da sayfalar üzerinden) bulunur.
+    - Instagram girişi (eski uygulamalar, "IG" ile başlar): graph.instagram.com, 60 gün, yenilenir.
+    """
     token = token.strip()
     if len(token) < 20 or " " in token:
-        raise PublishError("Bu bir Instagram erişim anahtarına benzemiyor.")
+        raise PublishError("Bu bir Meta erişim anahtarına benzemiyor.")
+    ver = ig_version()
     try:
-        r = requests.get(f"{IG_BASE}/{ig_version()}/me", params={"fields": "user_id,username", "access_token": token},
-                         timeout=TIMEOUT)
+        if token.startswith("IG"):
+            r = requests.get(f"{IG_BASE}/{ver}/me", params={"fields": "user_id,username", "access_token": token},
+                             timeout=TIMEOUT)
+            if r.status_code != 200:
+                raise PublishError(f"Instagram anahtarı kabul etmedi: {_err_text(r)}")
+            me = r.json()
+            uid, name, host, kind = str(me.get("user_id") or me.get("id") or ""), me.get("username"), IG_BASE, "instagram"
+        else:
+            host, kind = FB_BASE, "facebook"
+            accounts: list[dict] = []
+            r = requests.get(f"{FB_BASE}/{ver}/me/assigned_instagram_accounts", params={
+                "fields": "id,username", "access_token": token}, timeout=TIMEOUT)
+            if r.status_code == 200:
+                accounts = [{"id": str(a.get("id")), "username": a.get("username")} for a in r.json().get("data", [])]
+            if not accounts:
+                r2 = requests.get(f"{FB_BASE}/{ver}/me/accounts", params={
+                    "fields": "instagram_business_account{id,username}", "access_token": token}, timeout=TIMEOUT)
+                if r2.status_code != 200 and r.status_code != 200:
+                    raise PublishError(f"Meta anahtarı kabul etmedi: {_err_text(r2)}")
+                if r2.status_code == 200:
+                    accounts = [{"id": str(p["instagram_business_account"]["id"]),
+                                 "username": p["instagram_business_account"].get("username")}
+                                for p in r2.json().get("data", []) if p.get("instagram_business_account")]
+            if account_id:
+                accounts = [a for a in accounts if a["id"] == account_id] or [{"id": account_id, "username": None}]
+            if not accounts:
+                raise PublishError("Bu anahtarla erişilebilen bir Instagram hesabı bulunamadı. Meta'daki yapılandırmada "
+                                   "Instagram hesabını seçtiğinizden emin olun.")
+            if len(accounts) > 1:
+                names = ", ".join(f"@{a['username'] or a['id']}" for a in accounts)
+                raise PublishError(f"Birden fazla Instagram hesabı bulundu ({names}); yalnız SEFO hesabını seçerek "
+                                   "yeni anahtar oluşturun.")
+            uid, name = accounts[0]["id"], accounts[0]["username"]
     except requests.RequestException as e:
-        raise PublishError("Instagram'a bağlanılamadı; biraz sonra tekrar deneyin.") from e
-    if r.status_code != 200:
-        raise PublishError(f"Instagram anahtarı kabul etmedi: {_err_text(r)}")
-    me = r.json()
-    uid = str(me.get("user_id") or me.get("id") or "")
+        raise PublishError("Meta'ya bağlanılamadı; biraz sonra tekrar deneyin.") from e
     if not uid:
         raise PublishError("Instagram hesap kimliği alınamadı.")
-    info = {"access_token": token, "user_id": uid, "username": me.get("username"),
-            "saved_at": now().isoformat(), "expires_at": (now() + timedelta(days=60)).isoformat()}
+    info = {"access_token": token, "user_id": uid, "username": name, "host": host, "tur": kind,
+            "saved_at": now().isoformat(),
+            "expires_at": (now() + timedelta(days=60)).isoformat() if kind == "instagram" else None}
     save_secret("instagram", info)
     return ig_status()
 
@@ -120,13 +160,14 @@ def ig_status() -> dict:
     info = load_secret("instagram")
     if not info:
         return {"bagli": False}
-    return {"bagli": True, "kullanici": info.get("username"), "bitis": info.get("expires_at")}
+    return {"bagli": True, "kullanici": info.get("username"), "bitis": info.get("expires_at"),
+            "suresiz": not info.get("expires_at")}
 
 
 def ig_refresh(force: bool = False) -> bool:
     """Uzun ömürlü anahtarı yeniler (60 gün). Haftada bir yeterli; anahtar en az 24 saatlik olmalı."""
     info = load_secret("instagram")
-    if not info:
+    if not info or info.get("tur") == "facebook":   # sistem kullanıcısı anahtarı süresizdir
         return False
     last = datetime.fromisoformat(info.get("refreshed_at") or info.get("saved_at"))
     if not force and now() - last < timedelta(days=7):
@@ -329,7 +370,7 @@ def instagram_send(ctx: Context) -> dict:
     if not info:
         raise PermanentError("Instagram bağlı değil")
     c = cfg()
-    ver, token, uid = ig_version(), info["access_token"], info["user_id"]
+    ver, token, uid, base = ig_version(), info["access_token"], info["user_id"], _ig_base(info)
     ft = pysecrets.token_urlsafe(32)
     _set(pid, status="gonderiliyor", file_token=ft,
          file_token_until=now() + timedelta(minutes=float(c.get("dosya_baglantisi_dakika", 120))))
@@ -340,7 +381,7 @@ def instagram_send(ctx: Context) -> dict:
     else:
         data["share_to_feed"] = "true"
     ctx.progress(10, "Instagram'a bildiriliyor")
-    r = requests.post(f"{IG_BASE}/{ver}/{uid}/media", data=data, timeout=TIMEOUT)
+    r = requests.post(f"{base}/{ver}/{uid}/media", data=data, timeout=TIMEOUT)
     if r.status_code != 200 or "id" not in r.json():
         raise PermanentError(f"Instagram kabul etmedi: {_err_text(r)}")
     cid = str(r.json()["id"])
@@ -349,7 +390,7 @@ def instagram_send(ctx: Context) -> dict:
     t0 = time.time()
     while True:
         ctx.progress(min(85, 15 + 70 * (time.time() - t0) / wait), "Instagram videoyu işliyor")
-        st = requests.get(f"{IG_BASE}/{ver}/{cid}", params={"fields": "status_code,status", "access_token": token},
+        st = requests.get(f"{base}/{ver}/{cid}", params={"fields": "status_code,status", "access_token": token},
                           timeout=TIMEOUT)
         code = st.json().get("status_code") if st.status_code == 200 else None
         if code == "FINISHED":
@@ -360,7 +401,7 @@ def instagram_send(ctx: Context) -> dict:
             raise PermanentError("Instagram videoyu zamanında işlemedi; gönderilmedi.")
         time.sleep(float(c.get("instagram_kontrol_saniye", 10)))
     ctx.progress(90, "Yayınlanıyor")
-    r = requests.post(f"{IG_BASE}/{ver}/{uid}/media_publish", data={"creation_id": cid, "access_token": token},
+    r = requests.post(f"{base}/{ver}/{uid}/media_publish", data={"creation_id": cid, "access_token": token},
                       timeout=TIMEOUT)
     if r.status_code != 200 or "id" not in r.json():
         raise PermanentError(f"Instagram yayınlamadı: {_err_text(r)}")
@@ -368,7 +409,7 @@ def instagram_send(ctx: Context) -> dict:
     _set(pid, remote_id=mid, status="gonderildi", done_at=now(), file_token=None, error=None)
     link = None
     try:
-        p = requests.get(f"{IG_BASE}/{ver}/{mid}", params={"fields": "permalink", "access_token": token}, timeout=TIMEOUT)
+        p = requests.get(f"{base}/{ver}/{mid}", params={"fields": "permalink", "access_token": token}, timeout=TIMEOUT)
         link = p.json().get("permalink") if p.status_code == 200 else None
     except requests.RequestException:
         pass

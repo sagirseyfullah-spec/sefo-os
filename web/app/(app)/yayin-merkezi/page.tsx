@@ -9,7 +9,7 @@ type Pub = { id: number; tur: string; video_id: number; platform: "instagram" | 
 type Cand = { tur: "kesit" | "uretim"; id: number; baslik: string; sure: number; video: string; kucuk_resim: string;
               gonderimler: Partial<Record<"instagram" | "tiktok", Pub>> };
 type Status = {
-  instagram: { bagli: boolean; kullanici?: string; bitis?: string; acik: boolean; mod: string; sinir: number; kullanilan: number };
+  instagram: { bagli: boolean; kullanici?: string; bitis?: string; suresiz?: boolean; acik: boolean; mod: string; sinir: number; kullanilan: number };
   tiktok: { bagli: boolean; anahtar_var: boolean; yonlendirme: string; acik: boolean; sinir: number; kullanilan: number };
   varsayilan_aciklama: string;
 };
@@ -78,7 +78,7 @@ function Connections({ st, onChange }: { st: Status; onChange: () => void }) {
       <h3 style={{ fontSize: 15, marginBottom: 4 }}>Instagram</h3>
       {ig.bagli ? (
         <div className="small">
-          Bağlı: <strong>@{ig.kullanici}</strong> · anahtar {fmtDate(ig.bitis ?? null)} tarihine kadar geçerli (sistem kendisi yeniler)
+          Bağlı: <strong>@{ig.kullanici}</strong> · {ig.suresiz ? "anahtar süresiz" : `anahtar ${fmtDate(ig.bitis ?? null)} tarihine kadar geçerli (sistem kendisi yeniler)`}
           <div className="muted">Gönderim {ig.acik ? "açık" : <strong>kapalı</strong>} · varsayılan: {MOD[ig.mod] ?? ig.mod} · son 24 saat: {ig.kullanilan}/{ig.sinir}
             {!ig.acik && " — Ayarlar → Yayın'dan açın"}</div>
           <button className="btn danger" style={{ marginTop: 6 }} disabled={busy}
@@ -86,7 +86,7 @@ function Connections({ st, onChange }: { st: Status; onChange: () => void }) {
         </div>
       ) : (
         <div className="row" style={{ gap: 6 }}>
-          <input className="input" style={{ flex: "1 1 240px" }} type="password" placeholder="Meta'dan aldığınız Instagram erişim anahtarı"
+          <input className="input" style={{ flex: "1 1 240px" }} type="password" placeholder="Meta'dan aldığınız erişim anahtarı (token)"
             value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
           <button className="btn primary" disabled={busy || token.trim().length < 20}
             onClick={() => run(async () => { await api("/yayin/instagram/baglan", { method: "POST", json: { anahtar: token.trim() } }); setToken(""); })}>Bağla</button>
