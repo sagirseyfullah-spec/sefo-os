@@ -107,8 +107,8 @@ def ig_connect(token: str, account_id: str | None = None) -> dict:
       graph.facebook.com; hesap /me/assigned_instagram_accounts (ya da sayfalar üzerinden) bulunur.
     - Instagram girişi (eski uygulamalar, "IG" ile başlar): graph.instagram.com, 60 gün, yenilenir.
     """
-    token = token.strip()
-    if len(token) < 20 or " " in token:
+    token = "".join(token.split())   # yapıştırırken araya giren boşluk / satır sonu
+    if len(token) < 20:
         raise PublishError("Bu bir Meta erişim anahtarına benzemiyor.")
     ver = ig_version()
     try:

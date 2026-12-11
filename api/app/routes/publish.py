@@ -79,7 +79,7 @@ def history(s: Session = S) -> list[dict]:
 
 
 class TokenIn(BaseModel):
-    anahtar: str = Field(min_length=20, max_length=1000)
+    anahtar: str = Field(min_length=20, max_length=4000)
     hesap_id: str | None = Field(default=None, pattern=r"^[0-9]{5,30}$")
 
 

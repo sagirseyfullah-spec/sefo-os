@@ -86,10 +86,13 @@ function Connections({ st, onChange }: { st: Status; onChange: () => void }) {
         </div>
       ) : (
         <div className="row" style={{ gap: 6 }}>
-          <input className="input" style={{ flex: "1 1 240px" }} type="password" placeholder="Meta'dan aldığınız erişim anahtarı (token)"
-            value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
-          <button className="btn primary" disabled={busy || token.trim().length < 20}
-            onClick={() => run(async () => { await api("/yayin/instagram/baglan", { method: "POST", json: { anahtar: token.trim() } }); setToken(""); })}>Bağla</button>
+          <textarea className="input" style={{ flex: "1 1 240px", fontFamily: "monospace", fontSize: 12 }} rows={2}
+            placeholder="Meta'dan aldığınız erişim anahtarını (token) buraya yapıştırın"
+            value={token} onChange={(e) => setToken(e.target.value.replace(/\s+/g, ""))}
+            autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
+          <button className="btn primary" disabled={busy || token.length < 20}
+            onClick={() => run(async () => { await api("/yayin/instagram/baglan", { method: "POST", json: { anahtar: token } }); setToken(""); })}>Bağla</button>
+          {token && <span className="muted small">{token.length} karakter</span>}
         </div>
       )}
 
